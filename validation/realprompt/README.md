@@ -86,6 +86,8 @@ By conversation state: new conversations (56) hitNew 42.9%; follow-ups (253) hit
 - `SESSION_AWARE_RESULT.md`: leaving out files the session already has (v0.8.2).
 - `SESSION_HINTS_RESULT.md`: miss diagnosis, and hints from git history for follow-ups (v0.8.3).
 - `DEPENDENCY_HINTS_RESULT.md`: hints from the dependency graph as well, up to five (v0.8.4).
+- `HINT_PRECISION_RESULT.md`: test files left out of hints; hub filtering and a generic-stem gate not kept (v0.8.6).
+- `FOLLOWUP_GATE_RESULT.md`: requiring code-shaped names in follow-ups, not kept (v0.8.8).
 
 ## Limits
 
