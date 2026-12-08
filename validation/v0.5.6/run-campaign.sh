@@ -5,10 +5,13 @@ set -eu
 REPO="$1"; AGENT="$2"; REPEAT="${3:-3}"; LIMIT="${4:-0}"
 # This StellarCode checkout (the script lives in validation/<version>/); override with STELLAR_ROOT.
 STELLAR_ROOT="${STELLAR_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}"
+# Task sets are private (they describe private repositories) and are not in this repository.
+# Set TASKSETS_DIR to the folder that holds them, laid out as validation/ was (<version>/...).
+TASKSETS_DIR="${TASKSETS_DIR:?set TASKSETS_DIR to the private task-set folder}"
 # The private holdout checkout is machine-specific: set HOLDOUT_DIR.
 HOLDOUT="${HOLDOUT_DIR:?set HOLDOUT_DIR to the private holdout checkout (stellar-holdout-v056)}"
 WT="$HOLDOUT/$REPO"
-TASKS="$STELLAR_ROOT/validation/v0.5.6/$REPO/tasks.json"
+TASKS="$TASKSETS_DIR/v0.5.6/$REPO/tasks.json"
 STAMP=$(date +%Y%m%d-%H%M%S)
 KIND=$([ "$LIMIT" = "0" ] && echo holdout || echo smoke)
 OUT="$STELLAR_ROOT/validation/v0.5.6/$KIND/$REPO/$AGENT-$STAMP"
@@ -17,7 +20,7 @@ export STELLAR_CACHE_DIR="$HOLDOUT/cache/$REPO-$AGENT-$STAMP"
 export STELLAR_LOG_DIR="$HOLDOUT/logs/$REPO-$AGENT-$STAMP"
 
 # Task set must be frozen and unchanged.
-(cd "$STELLAR_ROOT/validation/v0.5.6/$REPO" && shasum -a 256 -c TASKSET.sha256)
+(cd "$TASKSETS_DIR/v0.5.6/$REPO" && shasum -a 256 -c TASKSET.sha256)
 # Holdout worktree must be clean at its fixed commit (.stellar/ metadata excepted).
 test -z "$(git -C "$WT" status --porcelain | grep -v '^?? .stellar/$' || true)"
 # Runtime must be committed (no uncommitted runtime source).
