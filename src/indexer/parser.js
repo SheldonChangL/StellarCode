@@ -20,10 +20,19 @@ function makeSymbolId(file, kind, qualifiedName, startLine, sourceOffset) {
   return id([file.path, kind, qualifiedName, String(startLine), String(sourceOffset)])
 }
 
-function lineAt(text, index) {
-  let line = 1
-  for (let i = 0; i < index; i++) if (text.charCodeAt(i) === 10) line++
-  return line
+// Index -> 1-based line in O(log n). Counting newlines from the start on every lookup
+// made large files quadratic (one full scan per symbol and import).
+function lineLocator(text) {
+  const starts = [0]
+  for (let i = text.indexOf('\n'); i >= 0; i = text.indexOf('\n', i + 1)) starts.push(i + 1)
+  return index => {
+    let lo = 0, hi = starts.length - 1
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1
+      if (starts[mid] <= index) lo = mid; else hi = mid - 1
+    }
+    return lo + 1
+  }
 }
 
 function stripCommentsAndStrings(text) {
@@ -136,11 +145,15 @@ function parseJsTs(text, file) {
   const symbols = []
   const imports = []
   const masked = stripCommentsAndStrings(text)
+  const textLine = lineLocator(text)
+  const maskedLine = lineLocator(masked)
+  const lines = text.split(/\r?\n/)
+  const signatureAt = line => lines[line - 1]?.trim().slice(0, 300) ?? null
 
   for (const match of text.matchAll(/\bimport\s+(type\s+)?([^"'`;]+?)\s+from\s+["']([^"']+)["']/g)) {
     imports.push({
       specifier: match[3],
-      line: lineAt(text, match.index),
+      line: textLine(match.index),
       sourceOffset: match.index,
       importedNames: parseJSImportBindings(match[2], Boolean(match[1]))
     })
@@ -154,14 +167,14 @@ function parseJsTs(text, file) {
       const named = part.match(/^([A-Za-z_$][\w$]*)(?:\s+as\s+([A-Za-z_$][\w$]*))?$/)
       if (named && named[1] !== 'default') importedNames.push({ importedName: named[1], localName: named[2] ?? named[1], kind: match[1] ? 'type' : 'named' })
     }
-    imports.push({ specifier: match[3], line: lineAt(text, match.index), sourceOffset: `re${match.index}`, importedNames })
+    imports.push({ specifier: match[3], line: textLine(match.index), sourceOffset: `re${match.index}`, importedNames })
   }
   for (const match of text.matchAll(/\bimport\s+["']([^"']+)["']/g)) {
-    imports.push({ specifier: match[1], line: lineAt(text, match.index), sourceOffset: match.index, importedNames: [] })
+    imports.push({ specifier: match[1], line: textLine(match.index), sourceOffset: match.index, importedNames: [] })
   }
   for (const pattern of [/\brequire\s*\(\s*["']([^"']+)["']\s*\)/g, /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g]) {
     for (const match of text.matchAll(pattern)) {
-      imports.push({ specifier: match[1], line: lineAt(text, match.index), sourceOffset: match.index, importedNames: [] })
+      imports.push({ specifier: match[1], line: textLine(match.index), sourceOffset: match.index, importedNames: [] })
     }
   }
 
@@ -176,20 +189,20 @@ function parseJsTs(text, file) {
   for (const decl of declarations) {
     for (const match of masked.matchAll(decl.re)) {
       const name = match[2]
-      const startLine = lineAt(masked, match.index)
+      const startLine = maskedLine(match.index)
       let endLine = startLine
       let brace = -1
       if (decl.kind === 'function') {
         brace = functionBodyOpen(masked, match.index + match[0].length - 1)
-        if (brace >= 0) { const end = matchBracket(masked, brace); if (end >= 0) endLine = lineAt(masked, end); else brace = -1 }
+        if (brace >= 0) { const end = matchBracket(masked, brace); if (end >= 0) endLine = maskedLine(end); else brace = -1 }
       } else if (decl.kind === 'class' || decl.kind === 'interface') {
         brace = declarationBodyOpen(masked, match.index + match[0].length)
-        if (brace >= 0) { const end = matchBracket(masked, brace); if (end >= 0) endLine = lineAt(masked, end); else brace = -1 }
+        if (brace >= 0) { const end = matchBracket(masked, brace); if (end >= 0) endLine = maskedLine(end); else brace = -1 }
       } else if (decl.kind === 'constant') {
         const arrow = arrowFunctionRange(masked, match.index + match[0].length)
         if (!arrow) continue
         brace = arrow.bodyOpen
-        endLine = lineAt(masked, arrow.endIndex)
+        endLine = maskedLine(arrow.endIndex)
       }
       symbols.push({
         symbolId: makeSymbolId(file, decl.kind, name, startLine, match.index),
@@ -200,7 +213,7 @@ function parseJsTs(text, file) {
         startLine,
         endLine,
         exported: Boolean(match[1]),
-        signature: text.split(/\r?\n/)[startLine - 1]?.trim().slice(0, 300) ?? null
+        signature: signatureAt(startLine)
       })
 
       if (decl.kind === 'class' && brace >= 0) {
@@ -219,12 +232,12 @@ function parseJsTs(text, file) {
           }
           const methodNameOffset = mm[0].indexOf(methodName)
           const absoluteIndex = brace + 1 + mm.index + Math.max(0, methodNameOffset)
-          const methodLine = lineAt(masked, absoluteIndex)
+          const methodLine = maskedLine(absoluteIndex)
           // Re-locate the body structurally: the regex `{` may belong to a return type.
           const parenOpen = masked.indexOf('(', absoluteIndex + methodName.length)
           const methodOpen = functionBodyOpen(masked, parenOpen)
           const methodClose = methodOpen >= 0 ? matchBracket(masked, methodOpen) : -1
-          const methodEndLine = methodClose >= 0 ? lineAt(masked, methodClose) : methodLine
+          const methodEndLine = methodClose >= 0 ? maskedLine(methodClose) : methodLine
           symbols.push({
             symbolId: makeSymbolId(file, 'method', `${name}.${methodName}`, methodLine, absoluteIndex),
             fileId: file.fileId,
@@ -234,7 +247,7 @@ function parseJsTs(text, file) {
             startLine: methodLine,
             endLine: methodEndLine,
             exported: Boolean(match[1]),
-            signature: text.split(/\r?\n/)[methodLine - 1]?.trim().slice(0, 300) ?? null
+            signature: signatureAt(methodLine)
           })
         }
       }
@@ -242,14 +255,16 @@ function parseJsTs(text, file) {
   }
 
   // exported variable declarations that are not arrow functions
+  const seenNames = new Set(symbols.map(s => s.name))
   for (const match of masked.matchAll(/\bexport\s+(?:const|let|var)\s+([A-Za-z_$][\w$]*)/g)) {
     const name = match[1]
-    if (!symbols.some(s => s.name === name)) {
-      const startLine = lineAt(masked, match.index)
+    if (!seenNames.has(name)) {
+      seenNames.add(name)
+      const startLine = maskedLine(match.index)
       symbols.push({
         symbolId: makeSymbolId(file, 'constant', name, startLine, match.index), fileId: file.fileId,
         qualifiedName: name, name, kind: 'constant', startLine, endLine: startLine,
-        exported: true, signature: text.split(/\r?\n/)[startLine - 1]?.trim().slice(0, 300) ?? null
+        exported: true, signature: signatureAt(startLine)
       })
     }
   }
