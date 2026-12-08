@@ -44,6 +44,16 @@
           "id": "IX-4",
           "title": "project.json 損毀時回傳沒寫入磁碟的新 projectId，改拋 PROJECT_METADATA_INVALID（project.js；待跟進 #4）",
           "deps": []
+        },
+        {
+          "id": "IX-5",
+          "title": "大型 JS 檔語意抽取改成線性耗時（semantic-extract.js；待跟進 #33）",
+          "deps": []
+        },
+        {
+          "id": "IX-6",
+          "title": "init 寫 project.json 在不支援硬連結時退回 writeFile wx（project.js；待跟進 #34）",
+          "deps": []
         }
       ]
     },

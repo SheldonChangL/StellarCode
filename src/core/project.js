@@ -61,7 +61,24 @@ async function readExistingMetadata(metadataPath, root) {
   return parseMetadata(raw, root)
 }
 
-export async function initializeProject(root, { dryRun = false } = {}) {
+// Filesystems without hard links (some network shares, FAT/exFAT, some container mounts).
+const NO_HARD_LINKS = new Set(['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EXDEV', 'EMLINK'])
+
+// Without hard links the winner's exclusive write may still be in progress when we read;
+// a short retry covers it. A file that stays corrupt is still an error.
+async function readWinner(metadataPath, root) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await readExistingMetadata(metadataPath, root)
+    } catch (error) {
+      if (attempt >= 10) throw error
+      await new Promise(resolve => setTimeout(resolve, 20))
+    }
+  }
+}
+
+// `link` is injectable so tests can simulate a filesystem without hard links.
+export async function initializeProject(root, { dryRun = false, link = fs.link } = {}) {
   const abs = path.resolve(root)
   const stellarDir = path.join(abs, '.stellar')
   const metadataPath = path.join(stellarDir, 'project.json')
@@ -74,16 +91,25 @@ export async function initializeProject(root, { dryRun = false } = {}) {
   }
   if (dryRun) return { root: abs, metadata, created: true, dryRun }
   await fs.mkdir(stellarDir, { recursive: true })
+  const text = JSON.stringify(metadata, null, 2) + '\n'
   // Write a temp file, then link() it into place: link fails with EEXIST if the target
   // exists and never exposes a half-written project.json to a concurrent reader.
   const tmp = path.join(stellarDir, `.project.json.${process.pid}.${crypto.randomUUID()}.tmp`)
-  await fs.writeFile(tmp, JSON.stringify(metadata, null, 2) + '\n', { flag: 'wx' })
+  await fs.writeFile(tmp, text, { flag: 'wx' })
   try {
-    await fs.link(tmp, metadataPath)
+    try {
+      await link(tmp, metadataPath)
+    } catch (error) {
+      if (!NO_HARD_LINKS.has(error.code)) throw error
+      // No hard links here: create the file exclusively instead. It still fails with
+      // EEXIST when another init got there first; a concurrent reader could see the
+      // short write in progress, which is the cost of this fallback.
+      await fs.writeFile(metadataPath, text, { flag: 'wx' })
+    }
   } catch (error) {
     if (error.code !== 'EEXIST') throw error
     // Another init won the race: report the ID that is actually on disk.
-    const winner = await readExistingMetadata(metadataPath, abs)
+    const winner = await readWinner(metadataPath, abs)
     if (!winner) throw error
     return { root: abs, metadata: winner, created: false }
   } finally {
