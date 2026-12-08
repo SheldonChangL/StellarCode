@@ -5,11 +5,11 @@ set -eu
 REPO="$1"; AGENT="$2"; REPEAT="${3:-3}"; LIMIT="${4:-0}"
 # This StellarCode checkout (the script lives in validation/<version>/); override with STELLAR_ROOT.
 STELLAR_ROOT="${STELLAR_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}"
+# The private holdout checkout is machine-specific: set HOLDOUT_DIR.
+HOLDOUT="${HOLDOUT_DIR:?set HOLDOUT_DIR to the private holdout checkout (stellar-holdout-v056)}"
 # Task sets are private (they describe private repositories) and are not in this repository.
 # Set TASKSETS_DIR to the folder that holds them, laid out as validation/ was (<version>/...).
 TASKSETS_DIR="${TASKSETS_DIR:?set TASKSETS_DIR to the private task-set folder}"
-# The private holdout checkout is machine-specific: set HOLDOUT_DIR.
-HOLDOUT="${HOLDOUT_DIR:?set HOLDOUT_DIR to the private holdout checkout (stellar-holdout-v056)}"
 WT="$HOLDOUT/$REPO"
 TASKS="$TASKSETS_DIR/v0.5.6/$REPO/tasks.json"
 STAMP=$(date +%Y%m%d-%H%M%S)
