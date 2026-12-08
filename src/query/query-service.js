@@ -341,6 +341,15 @@ function nonImportText(lines) {
   return lines.filter(line => !/^\s*import\b/.test(line)).join('\n')
 }
 
+// Quotes one argument for a POSIX shell. Double quotes (the old JSON.stringify) still
+// expand `$name` and backticks, so a SvelteKit path like `src/$lib/a.ts` became a read of
+// `src//a.ts`. Plain paths stay unquoted so the usual command reads as before.
+export function shellArg(value) {
+  const text = String(value)
+  if (/^[A-Za-z0-9_./@%+=:,-]+$/.test(text) && !text.startsWith('-')) return text
+  return `'${text.replaceAll("'", "'\\''")}'`
+}
+
 export async function contextForTask(projectPath, task, options = {}) {
   const compact=Boolean(options.compact)
   const depth=Math.max(0,Math.min(2,Number(options.depth??0)))
@@ -616,7 +625,7 @@ export async function contextForTask(projectPath, task, options = {}) {
         read: {
           required: v.category === 'primary',
           lines: readLines,
-          command: `stellar source ${JSON.stringify(v.file.path)} --lines ${readLines[0]}:${readLines[1]} --json`
+          command: `stellar source ${shellArg(v.file.path)} --lines ${readLines[0]}:${readLines[1]} --json`
         }
       }
     }
