@@ -505,8 +505,15 @@ export async function contextForTask(projectPath, task, options = {}) {
         const action=actions.find(file=>!selectedIds.has(file.file_id)&&/(^|\/)actions?\//.test(file.path))
         if(!action) continue
         const candidate={file:action,architecture:classifyArchitecture(action,hints),score:primary.score*0.9,evidence:primary.evidence,ownSymbols:symbolsByFile.get(action.file_id)??[],category:'primary'}
-        const replaceAt=primaryRanked.length-1
-        if(replaceAt>=0) { selectedIds.delete(primaryRanked[replaceAt].file.file_id);primaryRanked[replaceAt]=candidate;selectedIds.add(action.file_id) }
+        // Add the action while there is room. Otherwise it takes the lowest-ranked slot, but
+        // never the top match or the file that imports it: with a single primary the old
+        // `length-1` rule replaced the best answer with its own action.
+        if(primaryRanked.length<Math.min(3,limit)) { primaryRanked.push(candidate);selectedIds.add(action.file_id) }
+        else {
+          let replaceAt=primaryRanked.length-1
+          while(replaceAt>0&&primaryRanked[replaceAt].file.file_id===primary.file.file_id) replaceAt--
+          if(replaceAt>0) { selectedIds.delete(primaryRanked[replaceAt].file.file_id);primaryRanked[replaceAt]=candidate;selectedIds.add(action.file_id) }
+        }
         break
       }
     }
