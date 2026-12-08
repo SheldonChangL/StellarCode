@@ -1,16 +1,28 @@
-# StellarCode v0.5.2
+# StellarCode 0.9.0
 
 **A living map of your codebases for humans and AI agents.**
 
-v0.5 changed StellarCode from a per-repository web server into a **multi-project local knowledge service**. v0.5.1 added a controlled Claude/Codex A/B harness. v0.5.2 makes that benchmark source-grounded: StellarCode locates code, but the agent must read repository source before an answer counts as correct. Run `stellar init` once in each repository, then use one global UI/MCP service from anywhere.
+StellarCode is a local, multi-project code index. Register each repository once with `stellar init`; StellarCode keeps a symbol and dependency graph for it outside the repository and answers "where is this and what does it touch" questions from the command line, a local web UI, an MCP server, or a Claude Code hook that attaches the relevant code to an agent's first turn.
+
+StellarCode narrows where to read. Repository source stays the evidence: answers and benchmark results only count when the agent actually read the code.
+
+What is in this version:
+
+- **Indexing** of JavaScript/TypeScript and Python with symbol-level edges, and Rust, Kotlin and Swift at a lexical tier (Kotlin same-package and Swift type-mention links).
+- **Queries**: `search`, `symbol`, `related`, `impact`, `context` (task-shaped context with source excerpts and a response size limit), `source`, `architecture`.
+- **One global UI and one global MCP server** for every registered project, with lazy sync instead of file watchers.
+- **First-turn delivery**: `stellar preflight --hook` runs as a Claude Code `UserPromptSubmit` hook and attaches context only when the prompt names code.
+- **Benchmark harness** for paired Claude/Codex A/B runs, with source-grounding checks and confidence-interval acceptance gates.
+
+Version history is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Requirements
 
-- Node.js 22.13+ (or 23.4+): the first releases where `node:sqlite` works without a flag
+- Node.js `^22.13.0 || >=23.4.0` (the first releases where `node:sqlite` works without a flag)
 - Git recommended
 - macOS, Linux, or Windows
 
-No npm runtime dependencies are required.
+No npm runtime dependencies.
 
 ## Install locally
 
@@ -19,89 +31,55 @@ npm install
 npm link
 ```
 
-## First-time project registration
+## Register a project
 
 Inside each repository:
 
 ```bash
-stellar init --install-agent-rule
+stellar init
 stellar scan
 ```
 
-The repo only receives:
+By default `stellar init` writes only `.stellar/project.json` into the repository. The index lives outside the repository (see [Storage](#storage)). Optional flags write more: `--install-agent-rule` adds an agent rule to `AGENTS.md`/`CLAUDE.md`, and `--install-hook` adds the preflight hook to `.claude/settings.json`. [docs/SECURITY.md](docs/SECURITY.md) lists every file each flag writes.
 
-```text
-.stellar/project.json
-```
+## Use it
 
-The index remains outside the repo in the OS application-data directory.
-
-## Global workflow
-
-List every registered project from anywhere:
+List registered projects and open the UI from anywhere:
 
 ```bash
 stellar projects
+stellar ui            # http://127.0.0.1:7432
 ```
 
-Start one UI server for every project:
+Selecting a project in the UI syncs it before returning graph or query data. Idle projects have no background watcher.
 
-```bash
-stellar ui
-```
-
-Open:
-
-```text
-http://127.0.0.1:7432
-```
-
-Selecting a project performs a lazy sync before its graph/query data is returned. Idle projects have no background file watcher.
-
-## Query a project
-
-From inside a registered repo:
+Query from inside a registered repository:
 
 ```bash
 stellar search login
 stellar context "modify the login flow"
-stellar source src/actions/auth.ts --lines 47:116
+stellar source src/auth/session.ts --lines 47:116
+stellar impact src/auth/session.ts
 stellar architecture
 ```
 
-From anywhere:
+Or from anywhere, naming the project:
 
 ```bash
-stellar search login --project JetBook
-stellar context "modify the login flow" --project JetBook
-stellar architecture --project JetBook
+stellar context "modify the login flow" --project my-app
 ```
 
-A project selector may be a display name, UUID/UUID prefix, or repository path.
+A project selector may be a display name, a UUID or UUID prefix, or a repository path. Add `--json` to any query for machine-readable output. `stellar help` prints every command and flag.
 
-## Global MCP
-
-Run once from any directory:
+## MCP
 
 ```bash
 stellar mcp
 ```
 
-v0.5 exposes:
+One stdio MCP server serves every registered project. Agents call `stellar_projects` first, then pass `project` to the other tools. Setup for Claude Code and the full tool list are in [docs/MCP_SETUP.md](docs/MCP_SETUP.md).
 
-- `stellar_projects`
-- `stellar_search`
-- `stellar_file`
-- `stellar_symbol`
-- `stellar_related`
-- `stellar_impact`
-- `stellar_context`
-- `stellar_architecture`
-- `stellar_source`
-
-AI agents can first call `stellar_projects`, then pass `project` or `projectId` to another tool. If MCP is launched for a specific repo, that repo may still be used as the default.
-
-## Zero-manual-maintenance lifecycle
+## Project lifecycle
 
 Registered projects move through:
 
@@ -112,75 +90,34 @@ ACTIVE -> IDLE -> MISSING -> ORPHANED
 - **ACTIVE**: recently accessed through UI/MCP/query.
 - **IDLE**: registered and available, but not recently used.
 - **MISSING**: the repository root or its project UUID is unavailable.
-- **ORPHANED**: missing for the configured grace period (default 30 days).
+- **ORPHANED**: missing for the grace period (default 30 days).
 
-StellarCode never scans your Home directory to rediscover projects. It checks only paths already present in the registry.
-
-When a repository is moved, its `.stellar/project.json` UUID moves with it. The first StellarCode command used at the new location automatically refreshes the global registry path and reuses the existing index.
-
-When a repository is deleted, the global registry marks it missing on the next UI/MCP/projects health check. The index is preserved. Once orphaned, reconstructable cache may be deleted automatically, but **`index.db` is never automatically purged**.
-
-Explicit cleanup is available:
+StellarCode never scans your home directory; it checks only paths already in the registry. A moved repository carries its `.stellar/project.json` UUID, so the next command at the new location updates the registry and reuses the index. A deleted repository is marked missing; rebuildable cache of an orphaned project may be reclaimed, but **`index.db` is never purged automatically**:
 
 ```bash
 stellar gc
-stellar remove JetBook
-stellar remove JetBook --purge
+stellar remove my-app
+stellar remove my-app --purge
 stellar gc --purge-orphaned
 ```
 
-`--purge` is intentionally explicit because source indexes may be useful after temporary disk/network failures.
-
-
-## Prove token savings
-
-Create a hidden-answer-key benchmark file:
+## Benchmark
 
 ```bash
-stellar benchmark init
-```
-
-Edit `.stellar/benchmark/tasks.json`, enable 10–20 real navigation tasks, then check your local agents:
-
-```bash
+stellar benchmark init                  # creates .stellar/benchmark/tasks.json
 stellar benchmark doctor --agent all
-```
-
-Run paired fresh-session A/B tests:
-
-```bash
-stellar benchmark run --agent codex --mode both --repeat 3
-# or
 stellar benchmark run --agent claude --mode both --repeat 3
 ```
 
-Each run produces `baseline.jsonl`, `stellar.jsonl`, `manifest.json`, `report.json`, and a standalone `report.html` under `.stellar/benchmark/runs/`.
-
-The report now separates **Discovery**, **Source Grounding**, **Answer Correctness**, and **Grounded Success**. A final answer that names the right file but never reads the source fails the benchmark. Default evidence gates are >=20% overall input-token reduction, >=50% navigation-token reduction, >=40% tool-call reduction, >=40% faster first relevant source read, >=95% Stellar source-grounding rate, and no >5-point answer/grounded-success regression.
-
-See `docs/V0.5.2_SOURCE_GROUNDED_BENCHMARK.md`.
+Each run writes `baseline.jsonl`, `stellar.jsonl`, `manifest.json`, `report.json` and `report.html` under `.stellar/benchmark/runs/`. An answer that names the right file without reading its source fails. Fewer than three repeats requires `--exploratory` and cannot pass acceptance. Task authoring: [docs/BENCHMARK_TASK_AUTHORING.md](docs/BENCHMARK_TASK_AUTHORING.md). Benchmark runs call external agent CLIs; see [docs/SECURITY.md](docs/SECURITY.md).
 
 ## Storage
 
-macOS:
-
-```text
-~/Library/Application Support/StellarCode/
-```
-
-Linux:
-
-```text
-~/.local/share/stellarcode/
-```
-
-Windows:
-
-```text
-%LOCALAPPDATA%\StellarCode\
-```
-
-Layout:
+| OS | Location |
+| --- | --- |
+| macOS | `~/Library/Application Support/StellarCode/` |
+| Linux | `~/.local/share/stellarcode/` |
+| Windows | `%LOCALAPPDATA%\StellarCode\` |
 
 ```text
 StellarCode/
@@ -190,63 +127,23 @@ StellarCode/
     └── <uuid-B>/index.db
 ```
 
-Every project has an independent index database. Source files are never copied into StellarCode.
+Each project has its own index database. Source files are never copied into StellarCode.
 
-## Commands
+## Design constraints
 
-```text
-stellar init [path]
-stellar projects
-stellar ui
-stellar scan [path]
-stellar sync [path]
-stellar status [path] [--project NAME_OR_ID]
-stellar search <query> [--project NAME_OR_ID]
-stellar file <path> [--project NAME_OR_ID]
-stellar symbol <query> [--project NAME_OR_ID]
-stellar related <target> [--project NAME_OR_ID]
-stellar impact <target> [--project NAME_OR_ID]
-stellar context <task> [--project NAME_OR_ID]
-stellar source <path> [--lines START:END] [--project NAME_OR_ID]
-stellar architecture [--project NAME_OR_ID]
-stellar remove <project> [--purge]
-stellar gc [--purge-orphaned]
-stellar mcp
-stellar serve [path]   # legacy single-project mode when path is supplied
-stellar benchmark init
-stellar benchmark doctor --agent all
-stellar benchmark run --agent codex|claude --mode both --repeat 3
-stellar benchmark report baseline.jsonl stellar.jsonl --html report.html
-```
+1. One global service, not one watcher or server per repository.
+2. Lazy synchronization instead of always-on watchers.
+3. Zero-token maintenance: indexing, lifecycle and relation updates are deterministic.
+4. Moving or deleting a repository needs no manual step.
+5. No home-directory crawling; only registered paths are checked.
+6. The repository is the source of truth; StellarCode stores graph metadata, not source snapshots.
+7. Conservative deletion: rebuildable cache may be reclaimed, durable indexes need an explicit purge.
+8. Source-grounded answers: metadata narrows where to read; source is the evidence.
 
-## v0.5-v0.5.2 design constraints
-
-1. **One global service, not one watcher/server per repo.**
-2. **Lazy synchronization instead of always-on watchers.**
-3. **Zero-token maintenance.** Indexing, lifecycle, and relation updates are deterministic.
-4. **Zero-manual-maintenance for normal repo deletion/move.**
-5. **No Home-directory crawling.** Only registered paths are checked.
-6. **Repository remains source of truth.** StellarCode stores metadata/graph knowledge, not source snapshots.
-7. **Conservative deletion.** Rebuildable cache may be reclaimed; durable indexes require explicit purge.
-8. **Source-grounded answers.** Stellar metadata narrows where to read; repository source remains the evidence for implementation claims.
-
-## Validation
+## Development
 
 ```bash
 npm test
 ```
 
-v0.5 ships regression coverage for multi-project registry, lazy global UI sync, global MCP, moved repositories, deleted repositories, missing/orphan lifecycle, and conservative GC.
-
-See:
-
-- `docs/V0.5_RELEASE.md`
-- `docs/V0.5_ARCHITECTURE.md`
-- `docs/IMPLEMENTATION_STATUS_V0.5.md`
-- `docs/V0.5.1_TOKEN_BENCHMARK.md`
-- `docs/V0.5.2_SOURCE_GROUNDED_BENCHMARK.md`
-- `docs/V0.5.2_RELEASE.md`
-- `docs/IMPLEMENTATION_STATUS_V0.5.1.md`
-- `docs/V0.5.1_RELEASE.md`
-- `docs/BENCHMARK_TASK_AUTHORING.md`
-- `docs/V0.5.5_CONTEXT_PRECISION.md` — intent model, context precision, benchmark categories, per-task medians, expected-file source precision
+Known limitations: [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md). Older release notes and design documents are under `docs/` and indexed by version in [CHANGELOG.md](CHANGELOG.md).
