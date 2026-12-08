@@ -16,7 +16,10 @@ export async function gitHead(root) {
 }
 
 export async function gitStatus(root) {
-  const out = await git(root, ['status', '--porcelain=v1', '-z'])
+  // --untracked-files=all: by default a new folder is reported as `?? dir/` (no extension),
+  // which the git-clean fast path in sync.js treats as "no source change". It also
+  // overrides a user's status.showUntrackedFiles=no.
+  const out = await git(root, ['status', '--porcelain=v1', '-z', '--untracked-files=all'])
   if (!out) return []
   return out.split('\0').filter(Boolean).map(entry => ({ code: entry.slice(0, 2), path: entry.slice(3) }))
 }
