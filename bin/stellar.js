@@ -11,4 +11,12 @@ process.emitWarning = (warning, ...args) => {
   return originalEmitWarning(warning, ...args)
 }
 
+// Check the runtime before loading anything that imports node:sqlite: on an older Node the
+// import fails with an internal stack trace instead of a message the user can act on.
+const { isSupportedNode, unsupportedNodeMessage } = await import('../src/core/node-version.js')
+if (!isSupportedNode(process.version)) {
+  console.error(unsupportedNodeMessage(process.version))
+  process.exit(1)
+}
+
 await import('../src/cli.js')
