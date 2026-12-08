@@ -1,0 +1,13 @@
+{
+  "extraKnownMarketplaces": {
+    "team-kit": {
+      "source": {
+        "source": "directory",
+        "path": "/Users/Shared/teamspace/kit"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "team@team-kit": true
+  }
+}

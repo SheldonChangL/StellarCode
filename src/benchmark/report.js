@@ -300,7 +300,7 @@ function firstRelevantDecomposition(paired) {
     for(const field of LATENCY_FIELDS)out[side][field]=medianOf(paired.map(p=>p[side][field]))
     out[side].runsWithTelemetry=paired.filter(p=>p[side].agentStartToFirstToolMs!=null).length
   }
-  out.note='firstRelevantMs is measured from agent process spawn to completion of the first tool call that read an expected file. It therefore includes agent startup, provider latency for every model turn before that call, and tool execution.'
+  out.note='firstRelevantMs is measured from agent process spawn to completion of the first tool call that read an expected file. It therefore includes agent startup, provider latency for every model turn before that call, and tool execution. Source delivered before the agent starts (prefetch/hook) is not on that clock: such a run has firstRelevantMs null unless the agent read an expected file itself, and relevantSourceDelivered records whether the delivery covered one.'
   return out
 }
 

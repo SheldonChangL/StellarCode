@@ -17,6 +17,24 @@ export async function findProjectRoot(start = process.cwd()) {
   }
 }
 
+function invalidMetadata(root, reason) {
+  return new StellarError(`Invalid .stellar/project.json in ${root}: ${reason}. Fix or delete it, then run 'stellar init'.`, 'PROJECT_METADATA_INVALID', 2)
+}
+
+// Parses project.json text; throws PROJECT_METADATA_INVALID unless it is an object with a
+// non-empty string projectId.
+function parseMetadata(raw, root) {
+  let parsed
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    throw invalidMetadata(root, 'not valid JSON')
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw invalidMetadata(root, 'not a JSON object')
+  if (typeof parsed.projectId !== 'string' || !parsed.projectId) throw invalidMetadata(root, 'missing projectId')
+  return parsed
+}
+
 export async function readProjectMetadata(root) {
   const file = path.join(root, '.stellar', 'project.json')
   let raw
@@ -25,31 +43,51 @@ export async function readProjectMetadata(root) {
   } catch {
     throw new StellarError(`Not a StellarCode project: ${root}. Run 'stellar init'.`, 'PROJECT_NOT_INITIALIZED', 2)
   }
-  const parsed = JSON.parse(raw)
-  if (!parsed.projectId || parsed.schemaVersion !== PROJECT_SCHEMA_VERSION) {
-    throw new StellarError(`Invalid .stellar/project.json in ${root}`, 'PROJECT_METADATA_INVALID', 2)
-  }
+  const parsed = parseMetadata(raw, root)
+  if (parsed.schemaVersion !== PROJECT_SCHEMA_VERSION) throw invalidMetadata(root, `unsupported schemaVersion ${JSON.stringify(parsed.schemaVersion)}`)
   return parsed
+}
+
+// Reads existing metadata. Returns null only when the file does not exist; a file that
+// exists but is unreadable or corrupt is an error, never a reason to mint a new ID.
+async function readExistingMetadata(metadataPath, root) {
+  let raw
+  try {
+    raw = await fs.readFile(metadataPath, 'utf8')
+  } catch (error) {
+    if (error.code === 'ENOENT') return null
+    throw error
+  }
+  return parseMetadata(raw, root)
 }
 
 export async function initializeProject(root, { dryRun = false } = {}) {
   const abs = path.resolve(root)
   const stellarDir = path.join(abs, '.stellar')
   const metadataPath = path.join(stellarDir, 'project.json')
-  try {
-    const existing = JSON.parse(await fs.readFile(metadataPath, 'utf8'))
-    if (existing.projectId) return { root: abs, metadata: existing, created: false }
-  } catch {}
+  const existing = await readExistingMetadata(metadataPath, abs)
+  if (existing) return { root: abs, metadata: existing, created: false }
 
   const metadata = {
     projectId: crypto.randomUUID(),
     schemaVersion: PROJECT_SCHEMA_VERSION
   }
-  if (!dryRun) {
-    await fs.mkdir(stellarDir, { recursive: true })
-    await fs.writeFile(metadataPath, JSON.stringify(metadata, null, 2) + '\n', { flag: 'wx' }).catch(async (error) => {
-      if (error.code !== 'EEXIST') throw error
-    })
+  if (dryRun) return { root: abs, metadata, created: true, dryRun }
+  await fs.mkdir(stellarDir, { recursive: true })
+  // Write a temp file, then link() it into place: link fails with EEXIST if the target
+  // exists and never exposes a half-written project.json to a concurrent reader.
+  const tmp = path.join(stellarDir, `.project.json.${process.pid}.${crypto.randomUUID()}.tmp`)
+  await fs.writeFile(tmp, JSON.stringify(metadata, null, 2) + '\n', { flag: 'wx' })
+  try {
+    await fs.link(tmp, metadataPath)
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error
+    // Another init won the race: report the ID that is actually on disk.
+    const winner = await readExistingMetadata(metadataPath, abs)
+    if (!winner) throw error
+    return { root: abs, metadata: winner, created: false }
+  } finally {
+    await fs.rm(tmp, { force: true })
   }
   return { root: abs, metadata, created: true, dryRun }
 }

@@ -31,8 +31,57 @@ import { projectSummaries, removeRegisteredProject, garbageCollect, reconcilePro
 import { StellarError } from './core/errors.js'
 import { traceCliResult } from './core/benchmark-trace.js'
 
+const USAGE = `  stellar init [path] [--dry-run] [--install-agent-rule] [--install-hook]
+  stellar projects [--json]
+  stellar ui [--port 7432]
+  stellar scan [path] [--json]
+  stellar sync [path] [--json]
+  stellar status [path] [--project NAME_OR_ID] [--json]
+  stellar search <query> [path] [--project NAME_OR_ID] [--json]
+  stellar find <query> [path] [--project NAME_OR_ID] [--json]  # alias
+  stellar file <relative-path> [project-path] [--project NAME_OR_ID] [--json]
+  stellar symbol <query> [project-path] [--project NAME_OR_ID] [--json]
+  stellar related <path-or-symbol> [project-path] [--project NAME_OR_ID] [--json]
+  stellar impact <path-or-symbol> [project-path] [--project NAME_OR_ID] [--depth N] [--json]
+  stellar context <task> [project-path] [--compact] [--with-source] [--max-files N] [--max-lines N] [--max-bytes N] [--project NAME_OR_ID] [--json]
+  stellar preflight <task> [project-path] [--claude] [--guidance full|brief] [--gate strict|any] [--json]   # the context a first turn would ask for
+  stellar preflight --hook [--guidance full|brief] [--gate strict|any] [--session-hints off|on]    # Claude Code UserPromptSubmit hook (JSON on stdin); hints are off by default
+  stellar source <relative-path> [project-path] [--project NAME_OR_ID] [--lines START:END] [--json]
+  stellar architecture [project-path] [--project NAME_OR_ID] [--json]
+  stellar remove <project> [--purge] [--json]
+  stellar gc [--purge-orphaned] [--json]
+  stellar mcp [project-path]
+  stellar serve [project-path] [--port 7432]  # legacy single-project when path is supplied; otherwise global UI
+  stellar agent-rule
+  stellar benchmark init [project-path] [--force]
+  stellar benchmark doctor [--agent claude|codex|all] [--json]
+  stellar benchmark run [project-path] --agent claude|codex [--mode both|delivery|baseline,stellar,stellar-lexical,pull,prefetch,prefetch-contract] [--task-ids ID,...] [--model MODEL] [--repeat N] [--limit N] [--tasks FILE] [--out DIR] [--keep-worktree-on-failure] [--follow-up] [--seed SEED] [--json]
+  stellar benchmark report <baseline.jsonl> <stellar.jsonl> [--html FILE] [--json-out FILE]
+  stellar benchmark compare [NAME=]<report.json>... [--html FILE] [--json-out FILE]
+  stellar benchmark delivery-report [NAME=]<run-dir>... [--json-out FILE]
+  stellar benchmark semantic-slice [project-path] --tasks FILE [--json-out FILE]
+  stellar benchmark semantic-report [NAME=]<run-dir>... [--json-out FILE] [--md FILE]
+  stellar benchmark latency [project-path] --tasks FILE [--repeat N] [--json-out FILE]
+  stellar benchmark lint-tasks <tasks.json> [--repo PATH] [--commit REV] [--json]
+  stellar benchmark first-relevant <run-dir> [--json-out FILE]`
+
 function help() {
-  console.log(`${VERSION_LABEL}\n\nUsage:\n  stellar init [path] [--dry-run] [--install-agent-rule] [--install-hook]\n  stellar projects [--json]\n  stellar ui [--port 7432]\n  stellar scan [path] [--json]\n  stellar sync [path] [--json]\n  stellar status [path] [--project NAME_OR_ID] [--json]\n  stellar search <query> [path] [--project NAME_OR_ID] [--json]\n  stellar find <query> [path] [--project NAME_OR_ID] [--json]  # alias\n  stellar file <relative-path> [project-path] [--project NAME_OR_ID] [--json]\n  stellar symbol <query> [project-path] [--project NAME_OR_ID] [--json]\n  stellar related <path-or-symbol> [project-path] [--project NAME_OR_ID] [--json]\n  stellar impact <path-or-symbol> [project-path] [--project NAME_OR_ID] [--depth N] [--json]\n  stellar context <task> [project-path] [--compact] [--with-source] [--max-files N] [--max-lines N] [--max-bytes N] [--project NAME_OR_ID] [--json]\n  stellar preflight <task> [project-path] [--claude] [--guidance full|brief] [--gate strict|any] [--json]   # the context a first turn would ask for\n  stellar preflight --hook [--guidance full|brief] [--gate strict|any] [--session-hints off|on]    # Claude Code UserPromptSubmit hook (JSON on stdin); hints are off by default\n  stellar source <relative-path> [project-path] [--project NAME_OR_ID] [--lines START:END] [--json]\n  stellar architecture [project-path] [--project NAME_OR_ID] [--json]\n  stellar remove <project> [--purge] [--json]\n  stellar gc [--purge-orphaned] [--json]\n  stellar mcp [project-path]\n  stellar serve [project-path] [--port 7432]  # legacy single-project when path is supplied; otherwise global UI\n  stellar agent-rule\n  stellar benchmark init [project-path] [--force]\n  stellar benchmark doctor [--agent claude|codex|all] [--json]\n  stellar benchmark run [project-path] --agent claude|codex [--mode both|delivery|baseline,stellar,stellar-lexical,pull,prefetch,prefetch-contract] [--task-ids ID,...] [--model MODEL] [--repeat N] [--limit N] [--tasks FILE] [--out DIR] [--keep-worktree-on-failure] [--follow-up] [--json]\n  stellar benchmark report <baseline.jsonl> <stellar.jsonl> [--html FILE] [--json-out FILE]\n  stellar benchmark compare [NAME=]<report.json>... [--html FILE] [--json-out FILE]\n  stellar benchmark delivery-report [NAME=]<run-dir>... [--json-out FILE]\n  stellar benchmark semantic-slice [project-path] --tasks FILE [--json-out FILE]\n  stellar benchmark semantic-report [NAME=]<run-dir>... [--json-out FILE] [--md FILE]\n  stellar benchmark latency [project-path] --tasks FILE [--repeat N] [--json-out FILE]\n  stellar benchmark lint-tasks <tasks.json> [--repo PATH] [--commit REV] [--json]\n  stellar benchmark first-relevant <run-dir> [--json-out FILE]\n\nGlobal v0.5 workflow:\n  Run 'stellar init' once per repo. Then run 'stellar ui' from anywhere.\n`)
+  console.log(`${VERSION_LABEL}\n\nUsage:\n${USAGE}\n\nGlobal v0.5 workflow:\n  Run 'stellar init' once per repo. Then run 'stellar ui' from anywhere.\n`)
+}
+
+// Usage lines for one command (and an optional sub-command such as `benchmark run`).
+// Matching is on the words right after `stellar`, so `search` does not pick up `find`.
+function commandUsage(command, sub) {
+  const lines = USAGE.split('\n')
+  const matches = words => lines.filter(line => {
+    const [, ...rest] = line.trim().split(/\s+/)
+    return words.every((w, i) => rest[i] === w)
+  })
+  if (sub && !sub.startsWith('-')) {
+    const subLines = matches([command, sub])
+    if (subLines.length) return subLines
+  }
+  return matches([command])
 }
 
 function hasFlag(args, flag) { return args.includes(flag) }
@@ -109,6 +158,12 @@ async function main() {
   const [, , command, ...args] = process.argv
   if (!command || ['help','--help','-h'].includes(command)) return help()
   if (command === '--version' || command === '-v') return console.log(VERSION_LABEL)
+  // `stellar <command> --help` must only explain the command, never run it (`init --help`
+  // used to initialize the current directory).
+  if (args.includes('--help') || args.includes('-h')) {
+    const lines = commandUsage(command, args[0])
+    if (lines.length) return console.log(`Usage:\n${lines.join('\n')}`)
+  }
   if (command === 'init') return cmdInit(args)
   if (command === 'projects') return cmdProjects(args)
   if (command === 'ui') {
@@ -243,7 +298,7 @@ async function main() {
       if(!agent)throw new StellarError('benchmark run requires --agent claude|codex','USAGE',2)
       const result=await runBenchmark({
         projectRoot:root,agent,repository:flagValue(args,'--repository',undefined),mode:flagValue(args,'--mode','both'),taskIds:(flagValue(args,'--task-ids','')||'').split(',').map(v=>v.trim()).filter(Boolean),model:flagValue(args,'--model',undefined),repeat:Number(flagValue(args,'--repeat',1)),limit:Number(flagValue(args,'--limit',0)),
-        keepWorktreeOnFailure:hasFlag(args,'--keep-worktree-on-failure'),followUp:hasFlag(args,'--follow-up'),tasksFile:flagValue(args,'--tasks',undefined),outDir:flagValue(args,'--out',undefined),
+        keepWorktreeOnFailure:hasFlag(args,'--keep-worktree-on-failure'),followUp:hasFlag(args,'--follow-up'),seed:flagValue(args,'--seed',null),tasksFile:flagValue(args,'--tasks',undefined),outDir:flagValue(args,'--out',undefined),
         onProgress:hasFlag(args,'--json')?undefined:e=>{if(e.phase==='start')console.error(`[${e.completed+1}/${e.total}] ${e.mode} ${e.task}`)}
       })
       if(result.files.baseline&&result.files.stellar) {

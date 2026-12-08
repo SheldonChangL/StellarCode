@@ -1,0 +1,236 @@
+{
+  "name": "Stellar",
+  "leads": [
+    "sheldon"
+  ],
+  "main_branch": "main",
+  "test_command": "",
+  "integration_test_command": "",
+  "resources": [],
+  "lanes": [
+    {
+      "id": "setup",
+      "name": "契約與骨架",
+      "owner": "",
+      "tasks": [
+        {
+          "id": "S-1",
+          "title": "repo 骨架與 CI",
+          "deps": []
+        }
+      ]
+    },
+    {
+      "id": "IX",
+      "name": "索引與核心",
+      "owner": "",
+      "tasks": [
+        {
+          "id": "IX-1",
+          "title": "JS 解析大檔平方級耗時：lineAt 從頭數行、每個符號 split 整檔（parser.js；待跟進 #1）",
+          "deps": []
+        },
+        {
+          "id": "IX-2",
+          "title": "JSX 撇號讓後面整個檔案的符號消失：引號字串遇換行要結束（parser.js；待跟進 #2）",
+          "deps": []
+        },
+        {
+          "id": "IX-3",
+          "title": "新建資料夾裡的檔案不會被索引：git status 加 --untracked-files=all（sync.js；待跟進 #3）",
+          "deps": []
+        },
+        {
+          "id": "IX-4",
+          "title": "project.json 損毀時回傳沒寫入磁碟的新 projectId，改拋 PROJECT_METADATA_INVALID（project.js；待跟進 #4）",
+          "deps": []
+        }
+      ]
+    },
+    {
+      "id": "QS",
+      "name": "查詢與儲存",
+      "owner": "",
+      "tasks": [
+        {
+          "id": "QS-1",
+          "title": "只有一個 primary 時 action 檔取代主目標，最佳答案消失（query-service.js；待跟進 #5）",
+          "deps": []
+        },
+        {
+          "id": "QS-2",
+          "title": "read.command 用雙引號包路徑，$lib 會被 shell 展開，改單引號或 argv（query-service.js；待跟進 #6）",
+          "deps": []
+        },
+        {
+          "id": "QS-3",
+          "title": "codeOnly 把 a > b && c < d 當 JSX 文字刪除（semantic-seed.js；待跟進 #7）",
+          "deps": []
+        },
+        {
+          "id": "QS-4",
+          "title": "codeOnly 把 JS 私有欄位 #x 與整行當註解刪除（semantic-seed.js；待跟進 #8）",
+          "deps": []
+        },
+        {
+          "id": "QS-5",
+          "title": "每次查詢都寫 registry，多行程並行易 SQLITE_BUSY，查詢路徑改唯讀（project-store.js、registry.js；待跟進 #9）",
+          "deps": [
+            "QS-6"
+          ]
+        },
+        {
+          "id": "QS-6",
+          "title": "registerProject 查衝突、刪除、新增包進同一交易（registry.js；待跟進 #10）",
+          "deps": []
+        }
+      ]
+    },
+    {
+      "id": "WM",
+      "name": "MCP 與網頁",
+      "owner": "",
+      "tasks": [
+        {
+          "id": "WM-1",
+          "title": "本機 HTTP 伺服器檢查 Host／Origin，防 DNS rebinding（web/global-server.js、server.js；待跟進 #11）",
+          "deps": []
+        },
+        {
+          "id": "WM-2",
+          "title": "MCP stdin 收到 null 時處理迴圈中斷，改 try/catch 並回 -32600（mcp/server.js；待跟進 #12）",
+          "deps": []
+        }
+      ]
+    },
+    {
+      "id": "CL",
+      "name": "CLI、打包與 CI",
+      "owner": "",
+      "tasks": [
+        {
+          "id": "CL-1",
+          "title": "package.json 加 files 白名單，套件不再帶出 validation、.claude、.team（待跟進 #13）",
+          "deps": []
+        },
+        {
+          "id": "CL-2",
+          "title": "engines 與 node:sqlite 旗標對齊：改 >=22.13 或自動帶旗標，CI 測下限版本（待跟進 #14）",
+          "deps": []
+        },
+        {
+          "id": "CL-3",
+          "title": "舊版 Node 執行時先檢查版本並提示升級，不噴內部堆疊（bin/stellar.js；待跟進 #15）",
+          "deps": [
+            "CL-2"
+          ]
+        },
+        {
+          "id": "CL-4",
+          "title": "更新 agent rule 時不刪掉區段後面的使用者內容，改用起訖標記（agent-rule.js；待跟進 #16）",
+          "deps": []
+        },
+        {
+          "id": "CL-5",
+          "title": "init --help 顯示說明而不是初始化目前目錄（cli.js；待跟進 #17）",
+          "deps": []
+        }
+      ]
+    },
+    {
+      "id": "BM",
+      "name": "Benchmark",
+      "owner": "",
+      "tasks": [
+        {
+          "id": "BM-1",
+          "title": "agent CLI 執行加逾時與終止，避免 campaign 卡住與孤兒程序（agents.js；待跟進 #18）",
+          "deps": []
+        },
+        {
+          "id": "BM-2",
+          "title": "條件順序依 task 隨機化（有記錄種子）（delivery.js、runner.js；待跟進 #19）",
+          "deps": []
+        },
+        {
+          "id": "BM-3",
+          "title": "驗收門檻改用信賴區間並強制最低重複數（report.js、cli.js；待跟進 #20）",
+          "deps": []
+        },
+        {
+          "id": "BM-4",
+          "title": "hook 條件只在 hookDelivered 時才把預算讀取計入 grounding（runner.js；待跟進 #21）",
+          "deps": []
+        },
+        {
+          "id": "BM-5",
+          "title": "內附 benchmark/tasks.json 轉成 v1 schema 或刪除並更新文件（待跟進 #22）",
+          "deps": []
+        },
+        {
+          "id": "BM-6",
+          "title": "prefetch／hook 讀取不進 agent 時間軸，修正 firstRelevantMs 恆為 0（runner.js；待跟進 #23）",
+          "deps": []
+        }
+      ]
+    },
+    {
+      "id": "DC",
+      "name": "文件與隱私",
+      "owner": "",
+      "tasks": [
+        {
+          "id": "DC-1",
+          "title": "驗證結果遮蔽私有 repo 位址與內部主機（validation/；清 git 歷史前先問主人；待跟進 #24）",
+          "deps": []
+        },
+        {
+          "id": "DC-2",
+          "title": "驗證腳本移除寫死的家目錄絕對路徑，改環境變數（validation/*/run-*.sh；待跟進 #25）",
+          "deps": []
+        },
+        {
+          "id": "DC-3",
+          "title": "benchmark 產生檔不再寫本機絕對路徑，既有檔案遮蔽（runner.js、validation/；待跟進 #26）",
+          "deps": [
+            "BM-6"
+          ]
+        },
+        {
+          "id": "DC-4",
+          "title": "私有專案 holdout 任務集移出公開 repo（validation/v0.6、v0.7 tasksets；待跟進 #27）",
+          "deps": []
+        },
+        {
+          "id": "DC-5",
+          "title": "版本號對齊實際功能（package.json、version.js；待跟進 #28）",
+          "deps": []
+        },
+        {
+          "id": "DC-6",
+          "title": "README 依目前版本重寫，舊版內容移 CHANGELOG（待跟進 #29）",
+          "deps": []
+        },
+        {
+          "id": "DC-7",
+          "title": "README 補 preflight／Claude Code hook 一節，指令表依 stellar help 重寫（待跟進 #30）",
+          "deps": [
+            "DC-6"
+          ]
+        },
+        {
+          "id": "DC-8",
+          "title": "MCP 文件補齊 9 個工具、存取範圍與 Node 版本（docs/MCP_SETUP.md；待跟進 #31）",
+          "deps": []
+        },
+        {
+          "id": "DC-9",
+          "title": "SECURITY.md 列出所有會寫入 repo 的旗標與檔案（待跟進 #32）",
+          "deps": []
+        }
+      ]
+    }
+  ],
+  "created_by": "sheldon",
+  "milestones": []
+}

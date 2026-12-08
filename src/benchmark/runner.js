@@ -8,9 +8,10 @@ import { prepareBenchmarkSnapshot } from './snapshot.js'
 import { runAgent, commandVersion, envPath } from './agents.js'
 import { loadBenchmarkTasks, benchmarkConfigPath } from './tasks.js'
 import { StellarError } from '../core/errors.js'
+import { stripAgentRule } from '../core/agent-rule.js'
 import { sourceCoverage, completedEvidence } from './evidence.js'
 import { stellarContextArgs } from './agents.js'
-import { DELIVERY_MODES, PREFETCH_MODES, HOOK_MODES, latinSquareOrder, buildContextEnvelope, deliveryMetrics } from './delivery.js'
+import { DELIVERY_MODES, PREFETCH_MODES, HOOK_MODES, latinSquareOrder, seededTaskOrder, newOrderSeed, buildContextEnvelope, deliveryMetrics } from './delivery.js'
 import { classifyIntent } from '../query/intent.js'
 import { runtimeFingerprint, fileSha256, latencyDecomposition, repositoryIdentity } from './campaign.js'
 
@@ -119,9 +120,7 @@ async function sanitizeStellarAgentRules(root) {
     const file = path.join(root, name)
     try {
       const text = await fs.readFile(file, 'utf8')
-      const cleaned = text
-        .replace(/\n?## StellarCode repository navigation\n[\s\S]*?(?=\n## |$)/g, '')
-        .trimEnd() + '\n'
+      const cleaned = stripAgentRule(text)
       if (cleaned !== text) await fs.writeFile(file, cleaned)
     } catch {}
   }
@@ -152,14 +151,20 @@ export function parseBenchmarkModes(mode) {
   return String(mode ?? '').split(',').map(value => value.trim()).filter(Boolean)
 }
 
-// Order of conditions within one task and repetition. The original two-condition design
-// alternates by task and repetition; any other set uses a deterministic Latin square.
-export function conditionOrder(modes, mode, taskIndex, repetition) {
+// Order of conditions within one task and repetition. With a campaign seed (every
+// runBenchmark campaign has one) each task gets its own seeded order, rotated across
+// repetitions. Without a seed the pre-seed schedule is kept so old campaigns reproduce:
+// the two-condition design alternates by task and repetition; any other set uses a
+// Latin square by repetition.
+export function conditionOrder(modes, mode, taskIndex, repetition, { seed = null, taskId = null } = {}) {
+  if (seed != null) return latinSquareOrder(seededTaskOrder(modes, seed, taskId ?? String(taskIndex)), repetition)
   if (mode === 'both') return (taskIndex + repetition) % 2 === 1 ? [...modes].reverse() : modes
   return latinSquareOrder(modes, repetition)
 }
 
-export async function runBenchmark({projectRoot,tasksFile,agent='codex',mode='both',model,limit,repeat=1,outDir,stellarBin,env=process.env,onProgress,keepWorktreeOnFailure=false,repository,taskIds,followUp=false}) {
+export async function runBenchmark({projectRoot,tasksFile,agent='codex',mode='both',model,limit,repeat=1,outDir,stellarBin,env=process.env,onProgress,keepWorktreeOnFailure=false,repository,taskIds,followUp=false,seed=null}) {
+  // Recorded in the manifest and every row; pass it back (--seed) to replay the schedule.
+  const orderSeed=seed!=null&&String(seed).trim()!==''?String(seed).trim():newOrderSeed()
   const configFile=tasksFile ?? await benchmarkConfigPath(projectRoot)
   const {tasks:loadedTasks}=await loadBenchmarkTasks(configFile)
   // A fixed subset is selected by id; the task file itself (and its hash) stays unchanged.
@@ -194,7 +199,7 @@ export async function runBenchmark({projectRoot,tasksFile,agent='codex',mode='bo
   const assertRuntimeUnchanged=async()=>{
     const now=await runtimeFingerprint(packageRoot)
     if(now.contentHash!==runtime.contentHash){
-      await fs.writeFile(path.join(destination,'manifest.json'),JSON.stringify({schemaVersion:3,invalid:true,reason:'runtime source changed during campaign',startedAt,runtime:{...runtime,changedDuringCampaign:true,contentHashAfter:now.contentHash}},null,2)+'\n')
+      await fs.writeFile(path.join(destination,'manifest.json'),JSON.stringify({schemaVersion:3,invalid:true,reason:'runtime source changed during campaign',startedAt,orderSeed,runtime:{...runtime,changedDuringCampaign:true,contentHashAfter:now.contentHash}},null,2)+'\n')
       throw new StellarError('StellarCode runtime source changed during the benchmark campaign; the campaign is invalid.','BENCHMARK_RUNTIME_CHANGED',2)
     }
   }
@@ -202,7 +207,7 @@ export async function runBenchmark({projectRoot,tasksFile,agent='codex',mode='bo
   for(let r=1;r<=repeat;r++) {
     for(let i=0;i<tasks.length;i++) {
       const task=tasks[i]
-      const ordered=conditionOrder(modes,mode,i,r)
+      const ordered=conditionOrder(modes,mode,i,r,{seed:orderSeed,taskId:task.id})
       for(const [orderIndex,condition] of ordered.entries()) {
         await assertRuntimeUnchanged()
         const base=await fs.mkdtemp(path.join(os.tmpdir(),'stellar-bench-'))
@@ -241,8 +246,9 @@ export async function runBenchmark({projectRoot,tasksFile,agent='codex',mode='bo
             const envelope=buildContextEnvelope(JSON.parse(stdout),{snapshotCommit:commit})
             // Same verbatim-source check as a pull-mode context call: only excerpts that match
             // the working tree count as inspected source; hints never do.
-            const evidence=await completedEvidence({input:`stellar ${args.join(' ')}`,output:stdout,ok:true,cwd:worktree,atMs:0,via:'prefetch'})
-            prefetch={envelope,localMs,reads:evidence.reads.map(read=>({...read,turn:0})),discovered:evidence.discovered}
+            // Delivered before the agent starts, so not on the agent's clock (atMs null).
+            const evidence=await completedEvidence({input:`stellar ${args.join(' ')}`,output:stdout,ok:true,cwd:worktree,atMs:null,via:'prefetch'})
+            prefetch={envelope,localMs,reads:evidence.reads.map(read=>({...read,turn:0,atMs:null,deliveredBeforeStart:true})),discovered:evidence.discovered}
             await fs.writeFile(path.join(diagnosticDir,'prefetch-envelope.txt'),envelope.text)
           }
           // Hook: the agent CLI runs the product hook itself. The runner only records what the
@@ -256,7 +262,7 @@ export async function runBenchmark({projectRoot,tasksFile,agent='codex',mode='bo
             const {stdout}=await execFileAsync(file,fileArgs,{cwd:worktree,env:fileEnv,maxBuffer:64*1024*1024})
             const attached=JSON.parse(stdout)
             if(attached.deliver) {
-              const reads=attached.excerpts.map(e=>({path:e.path,startLine:e.startLine,endLine:e.endLine,bytes:e.bytes,via:'prefetch',turn:0,atMs:0}))
+              const reads=attached.excerpts.map(e=>({path:e.path,startLine:e.startLine,endLine:e.endLine,bytes:e.bytes,via:'prefetch',turn:0,atMs:null,deliveredBeforeStart:true}))
               prefetch={envelope:{text:attached.text,excerpts:attached.excerpts,hintPaths:attached.hintPaths,topTarget:attached.targets[0]??null,sourceBytes:attached.sourceBytes,payloadBytes:Buffer.byteLength(attached.text)},localMs:Math.round(performance.now()-t0),reads,discovered:[...new Set([...attached.excerpts.map(e=>e.path),...attached.hintPaths])]}
               await fs.writeFile(path.join(diagnosticDir,'prefetch-envelope.txt'),attached.text)
             }
@@ -276,7 +282,10 @@ export async function runBenchmark({projectRoot,tasksFile,agent='codex',mode='bo
           const grounding=judgePaths(task,sourceReadPaths)
           const answer=judgeAnswer(task,result.metrics.structured)
           const groundedSuccess=result.exitCode===0 && answer.success===true && grounding.success===true
-          const firstRelevantCandidates=(result.metrics.sourceReads??[]).filter(read=>task.expectedFiles.includes(read.path)).map(read=>read.atMs).filter(v=>v!=null&&Number.isFinite(v))
+          // Time to the first relevant source the agent read itself. Delivered (prefetch/hook) source
+          // has no agent time; whether it covered an expected file is reported separately.
+          const firstRelevantCandidates=(result.metrics.sourceReads??[]).filter(read=>!read.deliveredBeforeStart&&task.expectedFiles.includes(read.path)).map(read=>read.atMs).filter(v=>v!=null&&Number.isFinite(v))
+          const relevantSourceDelivered=Boolean(prefetch?.reads.some(read=>task.expectedFiles.includes(read.path)))
           const firstRelevantMs=firstRelevantCandidates.length?Math.min(...firstRelevantCandidates):null
           const coverage=await sourceCoverage(worktree,result.metrics.sourceReads??[],task.expectedFiles)
           const latency=latencyDecomposition(result.metrics,firstRelevantMs)
@@ -286,8 +295,8 @@ export async function runBenchmark({projectRoot,tasksFile,agent='codex',mode='bo
           const delivery=condition==='baseline'?{}:deliveryMetrics({condition,result,prefetch,expectedFiles:task.expectedFiles,answerFiles:answer.answerFiles??[]})
           const hook=HOOK_MODES.has(condition)?await hookDelivery(diagnosticDir,{env}):{}
           const row={
-            schemaVersion:4,taskId:task.id,repetition:r,category:task.category,categorySource:task.categorySource,benchmarkCategory:task.category,classifiedIntent,mode:condition,agent,agentVersion:agentInfo.version,model:model??null,runId:result.runId??null,signal:result.signal??null,
-            projectCommit:commit,projectDirtyCount:dirty,exitCode:result.exitCode,durationMs:result.durationMs,firstRelevantMs,firstRelevantSourceMs:firstRelevantMs,...latency,
+            schemaVersion:4,taskId:task.id,repetition:r,category:task.category,categorySource:task.categorySource,benchmarkCategory:task.category,classifiedIntent,mode:condition,agent,agentVersion:agentInfo.version,model:model??null,runId:result.runId??null,signal:result.signal??null,timedOut:result.timedOut===true,
+            projectCommit:commit,projectDirtyCount:dirty,exitCode:result.exitCode,durationMs:result.durationMs,firstRelevantMs,firstRelevantSourceMs:firstRelevantMs,relevantSourceDelivered,...latency,
             inputTokens:result.metrics.usage.inputTokens,uncachedInputTokens:result.metrics.usage.uncachedInputTokens,cachedInputTokens:result.metrics.usage.cachedInputTokens,cacheWriteInputTokens:result.metrics.usage.cacheWriteInputTokens,
             outputTokens:result.metrics.usage.outputTokens,reasoningOutputTokens:result.metrics.usage.reasoningOutputTokens,costUsd:result.metrics.costUsd,
             toolCalls:result.metrics.toolCalls,searchCalls:result.metrics.searchCalls,stellarCalls:result.metrics.stellarCalls,filesOpened:sourceReadPaths.length,filesOpenedList:sourceReadPaths,filesActuallyRead:sourceReadPaths,sourceReads:result.metrics.sourceReads??[],rawSourceBytesRead:result.metrics.sourceBytesRead,sourceBytesRead:coverage.uniqueSourceBytesRead,...coverage,
@@ -296,7 +305,7 @@ export async function runBenchmark({projectRoot,tasksFile,agent='codex',mode='bo
             sourceGroundingVerified:grounding.verified,sourceGrounded:result.exitCode===0?grounding.success:false,groundedExpectedFiles:grounding.matched,
             answerVerified:answer.verified,answerSuccess:result.exitCode===0?answer.success:false,matchedExpectedFiles:answer.matched,missingExpectedFiles:answer.missing,answerFiles:answer.answerFiles??[],
             final:result.metrics.structured??result.metrics.finalText,stderr:result.exitCode===0?'':result.stderr.slice(0,4000),
-            conditionOrder:orderIndex+1,...delivery,...hook
+            conditionOrder:orderIndex+1,orderSeed,...delivery,...hook
           }
           failed=!groundedSuccess
           const diagnosticFile=path.join(diagnosticDir,'diagnostic.json')
@@ -308,7 +317,7 @@ export async function runBenchmark({projectRoot,tasksFile,agent='codex',mode='bo
           await fs.appendFile(files[condition],JSON.stringify(row)+'\n')
           completed++;onProgress?.({phase:'done',task:task.id,mode:condition,repetition:r,completed,total,row})
           if(followUp) {
-            const followRow=await runFollowUp({agent,model,task,condition,r,orderIndex,commit,dirty,worktree,childEnv,settingsFile,diagnosticDir,agentInfo,first:result,firstRow:row,firstReads:sourceReadPaths,env})
+            const followRow=await runFollowUp({agent,model,task,condition,r,orderIndex,orderSeed,commit,dirty,worktree,childEnv,settingsFile,diagnosticDir,agentInfo,first:result,firstRow:row,firstReads:sourceReadPaths,env})
             failed=failed||!followRow.success
             await fs.appendFile(followUpFiles[condition],JSON.stringify(followRow)+'\n')
             completed++;onProgress?.({phase:'done',task:task.id,mode:condition,repetition:r,completed,total,row:followRow,turn:2})
@@ -323,7 +332,7 @@ export async function runBenchmark({projectRoot,tasksFile,agent='codex',mode='bo
     }
   }
   await assertRuntimeUnchanged()
-  const manifest={schemaVersion:3,followUp:Boolean(followUp),followUpFiles,createdAt:new Date().toISOString(),startedAt,completedAt:new Date().toISOString(),repository:repository??path.basename(projectRoot),repositoryIdentity:await repositoryIdentity(projectRoot),agent,agentVersion:agentInfo.version,model:model??null,projectRoot,projectCommit:commit,projectDirtyCount:dirty,tasksFile:configFile,taskHash,taskCount:tasks.length,repeat,modes,files,
+  const manifest={schemaVersion:3,followUp:Boolean(followUp),followUpFiles,createdAt:new Date().toISOString(),startedAt,completedAt:new Date().toISOString(),repository:repository??path.basename(projectRoot),repositoryIdentity:await repositoryIdentity(projectRoot),agent,agentVersion:agentInfo.version,model:model??null,projectRoot,projectCommit:commit,projectDirtyCount:dirty,tasksFile:configFile,taskHash,taskCount:tasks.length,repeat,modes,files,orderSeed,orderDesign:'seeded per-task shuffle, Latin square across repetitions',
     runtime:{...runtime,changedDuringCampaign:false},environment:{os:`${os.type()} ${os.release()} ${os.arch()}`,platform:process.platform,node:process.version},isolation:{freshAgentSession:true,detachedWorktree:true,stellarRulesRemovedFromWorktree:true,stellarContractInjectedViaPrompt:true,stableProjectIdentity:true,readOnlyIndexSnapshot:true,userMcpConfigIgnored:true,stellarIndexPreparedBeforeTimedRun:true,sourceGroundingRequired:true,rawAgentTelemetryPersisted:true}}
   await fs.writeFile(path.join(destination,'manifest.json'),JSON.stringify(manifest,null,2)+'\n')
   return {outDir:destination,files,followUpFiles,manifest}
@@ -334,9 +343,9 @@ export async function runBenchmark({projectRoot,tasksFile,agent='codex',mode='bo
 // the first turn read, so session-aware delivery and session hints act as in real use.
 // Usage and cost are this turn's own. The answer is judged on the follow-up's expected
 // files; source counts as grounded when it was read in either turn or attached to this one.
-async function runFollowUp({agent,model,task,condition,r,orderIndex,commit,dirty,worktree,childEnv,settingsFile,diagnosticDir,agentInfo,first,firstRow,firstReads,env}) {
+async function runFollowUp({agent,model,task,condition,r,orderIndex,orderSeed,commit,dirty,worktree,childEnv,settingsFile,diagnosticDir,agentInfo,first,firstRow,firstReads,env}) {
   const judgeTask={expectedFiles:task.followUp.expectedFiles,expectedMatch:task.followUp.expectedMatch}
-  const base={schemaVersion:4,turn:2,taskId:task.id,repetition:r,category:task.category,mode:condition,agent,agentVersion:agentInfo.version,model:model??null,firstRunId:first.runId??null,sessionId:first.sessionId??null,projectCommit:commit,projectDirtyCount:dirty,conditionOrder:orderIndex+1,firstTurnCostUsd:firstRow.costUsd,firstTurnSuccess:firstRow.success}
+  const base={schemaVersion:4,turn:2,taskId:task.id,repetition:r,category:task.category,mode:condition,agent,agentVersion:agentInfo.version,model:model??null,firstRunId:first.runId??null,sessionId:first.sessionId??null,projectCommit:commit,projectDirtyCount:dirty,conditionOrder:orderIndex+1,orderSeed,firstTurnCostUsd:firstRow.costUsd,firstTurnSuccess:firstRow.success}
   if(!first.sessionId)return {...base,success:false,skipped:'no-session'}
   const followDir=`${diagnosticDir}-followup`
   await fs.mkdir(followDir,{recursive:true,mode:0o700})
@@ -348,7 +357,7 @@ async function runFollowUp({agent,model,task,condition,r,orderIndex,commit,dirty
   const answer=judgeAnswer(judgeTask,result.metrics.structured)
   const grounding=judgePaths(judgeTask,[...firstReads,...reads,...(hook.hookSourceFiles??[])])
   const hints=hook.hookHints??[]
-  return {...base,runId:result.runId,exitCode:result.exitCode,signal:result.signal??null,durationMs:result.durationMs,
+  return {...base,runId:result.runId,exitCode:result.exitCode,signal:result.signal??null,timedOut:result.timedOut===true,durationMs:result.durationMs,
     inputTokens:result.metrics.usage.inputTokens,uncachedInputTokens:result.metrics.usage.uncachedInputTokens,cachedInputTokens:result.metrics.usage.cachedInputTokens,cacheWriteInputTokens:result.metrics.usage.cacheWriteInputTokens,
     outputTokens:result.metrics.usage.outputTokens,reasoningOutputTokens:result.metrics.usage.reasoningOutputTokens,costUsd:result.metrics.costUsd,modelTurns:result.metrics.turns.length,resultNumTurns:result.metrics.resultNumTurns,
     toolCalls:result.metrics.toolCalls,searchCalls:result.metrics.searchCalls,stellarCalls:result.metrics.stellarCalls,filesOpened:reads.length,filesOpenedList:reads,rawSourceBytesRead:result.metrics.sourceBytesRead,
