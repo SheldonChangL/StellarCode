@@ -212,3 +212,34 @@ test('v0.5.9 condition order is a deterministic Latin square', () => {
   assert.equal(verificationClass({ postContextToolCalls: 2, duplicateReadRanges: 0, postContextSearchCalls: 2 }), 'D')
   assert.equal(verificationClass({ postContextToolCalls: 1, duplicateReadRanges: 0, postContextSearchCalls: 0 }), 'B')
 })
+
+// BM-6: delivered source used to be recorded at atMs 0 on the agent's clock, so every
+// prefetch/hook run reported firstRelevantMs 0. Delivered reads are now off the agent
+// timeline; firstRelevantMs only counts source the agent read itself.
+test('BM-6: prefetched source is not on the agent timeline; firstRelevantMs counts agent reads only', async () => {
+  const fixture = await deliveryFixture()
+  try {
+    const result = await runDelivery(fixture)
+    const [prefetch] = await readRows(result.files.prefetch)
+    const [contract] = await readRows(result.files['prefetch-contract'])
+    const [pull] = await readRows(result.files.pull)
+    // prefetch: the agent answers without reading anything itself.
+    const delivered = prefetch.sourceReads.filter(read => read.via === 'prefetch')
+    assert.ok(delivered.length > 0)
+    for (const read of delivered) { assert.equal(read.atMs, null); assert.equal(read.deliveredBeforeStart, true) }
+    assert.equal(prefetch.firstRelevantMs, null)
+    assert.equal(prefetch.firstRelevantSourceCompletionMs, null)
+    assert.equal(prefetch.relevantSourceDelivered, true)
+    assert.equal(prefetch.sourceGrounded, true)
+    // prefetch-contract: the agent re-reads lines 1-5 itself; that read is the first relevant one.
+    assert.equal(contract.relevantSourceDelivered, true)
+    assert.ok(contract.firstRelevantMs > 0, `agent read must be timed, got ${contract.firstRelevantMs}`)
+    const agentRead = contract.sourceReads.find(read => read.via !== 'prefetch' && read.path === 'src/auth/AuthService.ts')
+    assert.equal(contract.firstRelevantMs, agentRead.atMs)
+    // pull: nothing delivered; the agent's own reads are timed as before.
+    assert.equal(pull.relevantSourceDelivered, false)
+    assert.ok(pull.firstRelevantMs > 0)
+  } finally {
+    await fixture.w.cleanup()
+  }
+})

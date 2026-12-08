@@ -246,8 +246,9 @@ export async function runBenchmark({projectRoot,tasksFile,agent='codex',mode='bo
             const envelope=buildContextEnvelope(JSON.parse(stdout),{snapshotCommit:commit})
             // Same verbatim-source check as a pull-mode context call: only excerpts that match
             // the working tree count as inspected source; hints never do.
-            const evidence=await completedEvidence({input:`stellar ${args.join(' ')}`,output:stdout,ok:true,cwd:worktree,atMs:0,via:'prefetch'})
-            prefetch={envelope,localMs,reads:evidence.reads.map(read=>({...read,turn:0})),discovered:evidence.discovered}
+            // Delivered before the agent starts, so not on the agent's clock (atMs null).
+            const evidence=await completedEvidence({input:`stellar ${args.join(' ')}`,output:stdout,ok:true,cwd:worktree,atMs:null,via:'prefetch'})
+            prefetch={envelope,localMs,reads:evidence.reads.map(read=>({...read,turn:0,atMs:null,deliveredBeforeStart:true})),discovered:evidence.discovered}
             await fs.writeFile(path.join(diagnosticDir,'prefetch-envelope.txt'),envelope.text)
           }
           // Hook: the agent CLI runs the product hook itself. The runner only records what the
@@ -261,7 +262,7 @@ export async function runBenchmark({projectRoot,tasksFile,agent='codex',mode='bo
             const {stdout}=await execFileAsync(file,fileArgs,{cwd:worktree,env:fileEnv,maxBuffer:64*1024*1024})
             const attached=JSON.parse(stdout)
             if(attached.deliver) {
-              const reads=attached.excerpts.map(e=>({path:e.path,startLine:e.startLine,endLine:e.endLine,bytes:e.bytes,via:'prefetch',turn:0,atMs:0}))
+              const reads=attached.excerpts.map(e=>({path:e.path,startLine:e.startLine,endLine:e.endLine,bytes:e.bytes,via:'prefetch',turn:0,atMs:null,deliveredBeforeStart:true}))
               prefetch={envelope:{text:attached.text,excerpts:attached.excerpts,hintPaths:attached.hintPaths,topTarget:attached.targets[0]??null,sourceBytes:attached.sourceBytes,payloadBytes:Buffer.byteLength(attached.text)},localMs:Math.round(performance.now()-t0),reads,discovered:[...new Set([...attached.excerpts.map(e=>e.path),...attached.hintPaths])]}
               await fs.writeFile(path.join(diagnosticDir,'prefetch-envelope.txt'),attached.text)
             }
@@ -281,7 +282,10 @@ export async function runBenchmark({projectRoot,tasksFile,agent='codex',mode='bo
           const grounding=judgePaths(task,sourceReadPaths)
           const answer=judgeAnswer(task,result.metrics.structured)
           const groundedSuccess=result.exitCode===0 && answer.success===true && grounding.success===true
-          const firstRelevantCandidates=(result.metrics.sourceReads??[]).filter(read=>task.expectedFiles.includes(read.path)).map(read=>read.atMs).filter(v=>v!=null&&Number.isFinite(v))
+          // Time to the first relevant source the agent read itself. Delivered (prefetch/hook) source
+          // has no agent time; whether it covered an expected file is reported separately.
+          const firstRelevantCandidates=(result.metrics.sourceReads??[]).filter(read=>!read.deliveredBeforeStart&&task.expectedFiles.includes(read.path)).map(read=>read.atMs).filter(v=>v!=null&&Number.isFinite(v))
+          const relevantSourceDelivered=Boolean(prefetch?.reads.some(read=>task.expectedFiles.includes(read.path)))
           const firstRelevantMs=firstRelevantCandidates.length?Math.min(...firstRelevantCandidates):null
           const coverage=await sourceCoverage(worktree,result.metrics.sourceReads??[],task.expectedFiles)
           const latency=latencyDecomposition(result.metrics,firstRelevantMs)
@@ -292,7 +296,7 @@ export async function runBenchmark({projectRoot,tasksFile,agent='codex',mode='bo
           const hook=HOOK_MODES.has(condition)?await hookDelivery(diagnosticDir,{env}):{}
           const row={
             schemaVersion:4,taskId:task.id,repetition:r,category:task.category,categorySource:task.categorySource,benchmarkCategory:task.category,classifiedIntent,mode:condition,agent,agentVersion:agentInfo.version,model:model??null,runId:result.runId??null,signal:result.signal??null,timedOut:result.timedOut===true,
-            projectCommit:commit,projectDirtyCount:dirty,exitCode:result.exitCode,durationMs:result.durationMs,firstRelevantMs,firstRelevantSourceMs:firstRelevantMs,...latency,
+            projectCommit:commit,projectDirtyCount:dirty,exitCode:result.exitCode,durationMs:result.durationMs,firstRelevantMs,firstRelevantSourceMs:firstRelevantMs,relevantSourceDelivered,...latency,
             inputTokens:result.metrics.usage.inputTokens,uncachedInputTokens:result.metrics.usage.uncachedInputTokens,cachedInputTokens:result.metrics.usage.cachedInputTokens,cacheWriteInputTokens:result.metrics.usage.cacheWriteInputTokens,
             outputTokens:result.metrics.usage.outputTokens,reasoningOutputTokens:result.metrics.usage.reasoningOutputTokens,costUsd:result.metrics.costUsd,
             toolCalls:result.metrics.toolCalls,searchCalls:result.metrics.searchCalls,stellarCalls:result.metrics.stellarCalls,filesOpened:sourceReadPaths.length,filesOpenedList:sourceReadPaths,filesActuallyRead:sourceReadPaths,sourceReads:result.metrics.sourceReads??[],rawSourceBytesRead:result.metrics.sourceBytesRead,sourceBytesRead:coverage.uniqueSourceBytesRead,...coverage,
