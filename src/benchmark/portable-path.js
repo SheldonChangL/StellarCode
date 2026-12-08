@@ -13,8 +13,10 @@ export function portablePath(file, base = null) {
     if (rel === '') return '.'
     if (!rel.startsWith('..') && !path.isAbsolute(rel)) return rel.split(path.sep).join('/')
   }
-  const home = os.homedir()
-  if (home && (abs === home || abs.startsWith(home + path.sep))) return '~' + abs.slice(home.length).split(path.sep).join('/')
+  const home = os.homedir() ? path.resolve(os.homedir()) : ''
+  // Windows paths are case-insensitive (c:\users\x and C:\Users\X name the same folder).
+  const fold = value => process.platform === 'win32' ? value.toLowerCase() : value
+  if (home && (fold(abs) === fold(home) || fold(abs).startsWith(fold(home) + path.sep))) return '~' + abs.slice(home.length).split(path.sep).join('/')
   return abs
 }
 
