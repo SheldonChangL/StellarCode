@@ -1,11 +1,13 @@
 #!/bin/sh
 # v0.7 holdout: one repository, baseline / stellar.
-# Usage: [MODEL=<id>] run-holdout.sh <repo> <stage> <repeat> [task-ids]
+# Usage: HOLDOUT_DIR=<dir> [MODEL=<id>] run-holdout.sh <repo> <stage> <repeat> [task-ids]
 # Set MODEL for any campaign meant to be compared with another: the CLI default can change.
 set -eu
 REPO="$1"; STAGE="$2"; REPEAT="$3"; IDS="${4:-}"; MODES="${MODES:-baseline,stellar}"
-STELLAR_ROOT=/Users/sheldon.chang/Projects/Private/StellarCode_M0-M3_Complete
-HOLDOUT=/Users/sheldon.chang/Projects/Private/stellar-holdout-v07
+# This StellarCode checkout (the script lives in validation/<version>/); override with STELLAR_ROOT.
+STELLAR_ROOT="${STELLAR_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}"
+# The private holdout checkout is machine-specific: set HOLDOUT_DIR.
+HOLDOUT="${HOLDOUT_DIR:?set HOLDOUT_DIR to the private holdout checkout (stellar-holdout-v07)}"
 WT="$HOLDOUT/$REPO"
 TASKS="$STELLAR_ROOT/validation/v0.7/tasksets/$REPO/tasks.json"
 STAMP=$(date +%Y%m%d-%H%M%S)

@@ -1,10 +1,12 @@
 #!/bin/sh
 # v0.5.9 delivery experiment: one repository, delivery conditions, Latin-square order.
-# Usage: run-delivery.sh <repo> <stage1|stage2|smoke> <modes> <repeat> [task-ids]
+# Usage: HOLDOUT_DIR=<dir> run-delivery.sh <repo> <stage1|stage2|smoke> <modes> <repeat> [task-ids]
 set -eu
 REPO="$1"; STAGE="$2"; MODES="$3"; REPEAT="$4"; IDS="${5:-}"
-STELLAR_ROOT=/Users/sheldon.chang/Projects/Private/StellarCode_M0-M3_Complete
-HOLDOUT=/Users/sheldon.chang/Projects/Private/stellar-holdout-v058
+# This StellarCode checkout (the script lives in validation/<version>/); override with STELLAR_ROOT.
+STELLAR_ROOT="${STELLAR_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}"
+# The private holdout checkout is machine-specific: set HOLDOUT_DIR.
+HOLDOUT="${HOLDOUT_DIR:?set HOLDOUT_DIR to the private holdout checkout (stellar-holdout-v058)}"
 WT="$HOLDOUT/$REPO"
 TASKS="$STELLAR_ROOT/validation/v0.5.9/tasksets/$REPO/tasks.json"
 STAMP=$(date +%Y%m%d-%H%M%S)

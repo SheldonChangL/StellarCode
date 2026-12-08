@@ -1,10 +1,12 @@
 #!/bin/sh
 # v0.5.6 holdout campaign: one repository x one agent, repeat=3, mode=both.
-# Usage: run-campaign.sh <repo> <agent> [repeat] [limit]
+# Usage: HOLDOUT_DIR=<dir> run-campaign.sh <repo> <agent> [repeat] [limit]
 set -eu
 REPO="$1"; AGENT="$2"; REPEAT="${3:-3}"; LIMIT="${4:-0}"
-STELLAR_ROOT=/Users/sheldon.chang/Projects/Private/StellarCode_M0-M3_Complete
-HOLDOUT=/Users/sheldon.chang/Projects/Private/stellar-holdout-v056
+# This StellarCode checkout (the script lives in validation/<version>/); override with STELLAR_ROOT.
+STELLAR_ROOT="${STELLAR_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}"
+# The private holdout checkout is machine-specific: set HOLDOUT_DIR.
+HOLDOUT="${HOLDOUT_DIR:?set HOLDOUT_DIR to the private holdout checkout (stellar-holdout-v056)}"
 WT="$HOLDOUT/$REPO"
 TASKS="$STELLAR_ROOT/validation/v0.5.6/$REPO/tasks.json"
 STAMP=$(date +%Y%m%d-%H%M%S)
