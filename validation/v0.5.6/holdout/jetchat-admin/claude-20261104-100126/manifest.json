@@ -8,7 +8,7 @@
     "rootCommits": [
       "2268f67797d8ddabb9690bc73944f3f5f0984b6c"
     ],
-    "remote": "https://github.com/jet-opto/jetchat-admin.git"
+    "remoteHash": "sha256:02e728c8745476f7"
   },
   "agent": "claude",
   "agentVersion": "2.1.317 (Claude Code)",

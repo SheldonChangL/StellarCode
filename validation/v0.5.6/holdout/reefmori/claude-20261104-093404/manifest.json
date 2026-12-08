@@ -8,7 +8,7 @@
     "rootCommits": [
       "0be784d50f6700ebc95ecf9d5deef028c816bda2"
     ],
-    "remote": "git@github.com:SheldonChangL/reefmori.git"
+    "remoteHash": "sha256:1179049fdc40d260"
   },
   "agent": "claude",
   "agentVersion": "2.1.317 (Claude Code)",

@@ -63,9 +63,15 @@ export async function runtimeFingerprint(packageRoot) {
 }
 
 // Stable repository identity independent of clone directory names: the root commit(s).
+// The origin URL is recorded only as a hash: run manifests get committed and published, and
+// a private repository's URL or an internal Git host name must not appear in them.
 export async function repositoryIdentity(root) {
   const roots = await git(root, ['rev-list', '--max-parents=0', 'HEAD'])
-  return { rootCommits: roots ? roots.split(/\r?\n/).sort() : null, remote: await git(root, ['remote', 'get-url', 'origin']) }
+  return { rootCommits: roots ? roots.split(/\r?\n/).sort() : null, remoteHash: remoteHash(await git(root, ['remote', 'get-url', 'origin'])) }
+}
+
+export function remoteHash(url) {
+  return url ? `sha256:${crypto.createHash('sha256').update(String(url).trim()).digest('hex').slice(0, 16)}` : null
 }
 
 // Decomposes time-to-first-relevant-source from one run's telemetry. All values are
