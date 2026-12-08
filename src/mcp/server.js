@@ -46,8 +46,20 @@ async function invoke(name, args = {}, defaultProject = null, queryOptions = {})
 
 function write(message, output = process.stdout) { output.write(JSON.stringify(message) + '\n') }
 
+function rpcError(id, code, message) { return { jsonrpc:'2.0', id, error:{ code, message } } }
+
+// A JSON-RPC id is a string or number; anything else cannot be echoed back.
+function validId(id) { return typeof id === 'string' || (typeof id === 'number' && Number.isFinite(id)) }
+
 export async function handleMcpMessage(message, { defaultProject = null, queryOptions = {} } = {}) {
+  // `null`, arrays (batches are not part of MCP) and other non-objects are not requests.
+  if (!message || typeof message !== 'object' || Array.isArray(message)) return rpcError(null, -32600, 'Invalid Request')
   const { id, method, params } = message
+  const isNotification = !('id' in message)
+  if (typeof method !== 'string') return isNotification ? null : rpcError(validId(id) ? id : null, -32600, 'Invalid Request')
+  // Notifications never get a response, whatever the method.
+  if (isNotification) return null
+  if (!validId(id)) return rpcError(null, -32600, 'Invalid Request')
   if (method === 'initialize') {
     return { jsonrpc:'2.0', id, result:{ protocolVersion: params?.protocolVersion || PROTOCOL_VERSION, capabilities:{ tools:{ listChanged:false } }, serverInfo:{ name:'stellarcode', version:VERSION }, instructions:'StellarCode is global. Prefer one stellar_context call with withSource=true before broad search. Source in targets or relatedEvidence is grounded repository source and need not be re-read. relatedHints is navigation metadata only; do not cite it as inspected implementation.' } }
   }
@@ -61,8 +73,7 @@ export async function handleMcpMessage(message, { defaultProject = null, queryOp
       return { jsonrpc:'2.0', id, result:{ content:[{ type:'text', text:JSON.stringify({ error:error.code ?? 'STELLAR_ERROR', message:error.message }) }], isError:true } }
     }
   }
-  if (method?.startsWith('notifications/')) return null
-  return { jsonrpc:'2.0', id, error:{ code:-32601, message:`Method not found: ${method}` } }
+  return rpcError(id, -32601, `Method not found: ${method}`)
 }
 
 export async function startMcpServer(options = {}) {
@@ -72,8 +83,18 @@ export async function startMcpServer(options = {}) {
   for await (const line of rl) {
     if (!line.trim()) continue
     let message
-    try { message = JSON.parse(line) } catch { continue }
-    const response = await handleMcpMessage(message, { defaultProject: options.projectPath ?? null, queryOptions: options.queryOptions ?? {} })
+    try { message = JSON.parse(line) } catch {
+      write(rpcError(null, -32700, 'Parse error'), output)
+      continue
+    }
+    // One bad message must never end the loop: later requests still get answers.
+    let response
+    try {
+      response = await handleMcpMessage(message, { defaultProject: options.projectPath ?? null, queryOptions: options.queryOptions ?? {} })
+    } catch (error) {
+      const id = message && typeof message === 'object' && !Array.isArray(message) && validId(message.id) ? message.id : null
+      response = rpcError(id, -32603, `Internal error: ${error?.message ?? error}`)
+    }
     if (response) write(response, output)
   }
 }
