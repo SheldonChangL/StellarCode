@@ -27,6 +27,14 @@ function lineIndex(text) {
 
 export { matchBracket }
 
+// First match of `source` at or after `offset`, with an absolute index. Unlike
+// `text.slice(offset).match(re)` it neither copies the tail nor restarts per symbol.
+function matchFrom(text, source, offset) {
+  const re = new RegExp(source, 'g')
+  re.lastIndex = offset
+  return re.exec(text)
+}
+
 function splitTopLevel(text, separator = ',') {
   const parts = []
   let depth = 0, start = 0
@@ -154,14 +162,14 @@ function jsParams(masked, symbol, lineStart) {
   return params
 }
 
-function jsClassFacts(masked, symbol, lineStart, lineOf, symbols) {
+function jsClassFacts(masked, symbol, lineStart, lineOf, membersOf) {
   const offset = lineStart(symbol.startLine)
-  const header = masked.slice(offset).match(new RegExp(`class\\s+${symbol.name}\\b([^{]*)\\{`))
+  const header = matchFrom(masked, `class\\s+${symbol.name}\\b([^{]*)\\{`, offset)
   if (!header) return null
   const heritage = header[1]
   const ext = heritage.match(new RegExp(`\\bextends\\s+(${JS_IDENT}(?:\\.${JS_IDENT})*)`))
   const impl = heritage.match(/\bimplements\s+([^{]+)/)
-  const open = offset + header.index + header[0].length - 1
+  const open = header.index + header[0].length - 1
   const close = matchBracket(masked, open)
   const fact = {
     name: symbol.qualifiedName,
@@ -193,8 +201,7 @@ function jsClassFacts(masked, symbol, lineStart, lineOf, symbols) {
     else if (m[5] !== undefined && m[5].trim()) fact.fields.push({ name: m[1], unknown: true, line })
   }
   // `this.x = …` in every method: a field is typed only when every assignment agrees.
-  const methods = symbols.filter(s => s.kind === 'method' && s.qualifiedName.startsWith(`${symbol.qualifiedName}.`) && !s.qualifiedName.slice(symbol.qualifiedName.length + 1).includes('.'))
-  for (const method of methods) {
+  for (const method of membersOf(symbol.qualifiedName)) {
     const params = jsParams(masked, method, lineStart)
     const ctor = method.name === 'constructor'
     if (ctor) {
@@ -268,9 +275,9 @@ function jsExtraSymbols(masked, text, symbols, lineStart, lineOf, file) {
   for (const symbol of symbols) {
     if (symbol.kind !== 'interface' && symbol.kind !== 'class') continue
     const offset = lineStart(symbol.startLine)
-    const header = masked.slice(offset).match(new RegExp(`(?:interface|class)\\s+${symbol.name}\\b[^{]*\\{`))
+    const header = matchFrom(masked, `(?:interface|class)\\s+${symbol.name}\\b[^{]*\\{`, offset)
     if (!header) continue
-    const open = offset + header.index + header[0].length - 1
+    const open = header.index + header[0].length - 1
     const close = matchBracket(masked, open)
     if (close > 0) membersAtDepth0(open, close, symbol.qualifiedName, symbol.exported, { interfaceBody: symbol.kind === 'interface' })
   }
@@ -401,6 +408,7 @@ function extractJs({ text, masked, symbols, imports, file }) {
     }
   }
 
+  const symbolAt = new Set(symbols.map(s => `${s.startLine}:${s.name}`))
   // Declarations: instance bindings (`const x = new X()`, `const x: X = …`), and every
   // other local name, so an untyped local or parameter shadows module bindings.
   for (const m of masked.matchAll(new RegExp(`\\b(const|let|var)\\s+(${JS_IDENT})\\s*(?::\\s*([^=;]+?))?\\s*=(?![=>])\\s*(?:await\\s+)?(?:new\\s+(${JS_IDENT}(?:\\.${JS_IDENT})*)\\s*[<(])?`, 'g'))) {
@@ -412,7 +420,7 @@ function extractJs({ text, masked, symbols, imports, file }) {
     else if (scope) addLocal(facts.locals, scope, m[2])
     // A module-level declaration that is itself an indexed symbol (`export const f = () => …`)
     // binds that symbol; any other untyped module value binds something unknown.
-    else if (!symbols.some(s => s.name === m[2] && s.startLine === line)) facts.values.push({ name: m[2], unknown: true, line, scope: null })
+    else if (!symbolAt.has(`${line}:${m[2]}`)) facts.values.push({ name: m[2], unknown: true, line, scope: null })
   }
   for (const m of masked.matchAll(new RegExp(`\\b(?:const|let|var)\\s+([{\\[][^=;]*[}\\]])\\s*(?::[^=;]+)?=(?![=>])\\s*(this\\.)?(${JS_IDENT})?`, 'g'))) {
     const line = lineOf(m.index)
@@ -454,9 +462,33 @@ function extractJs({ text, masked, symbols, imports, file }) {
   }
   facts.reassigned = [...reassigned]
 
-  for (const symbol of symbols) if (symbol.kind === 'class') { const c = jsClassFacts(masked, symbol, lineStart, lineOf, symbols); if (c) facts.classes.push(c) }
+  // Direct methods per class, grouped once (`A.m`, not `A.B.m`).
+  const methodsByOwner = new Map()
+  for (const s of symbols) {
+    if (s.kind !== 'method') continue
+    const dot = s.qualifiedName.lastIndexOf('.')
+    if (dot < 0) continue
+    const owner = s.qualifiedName.slice(0, dot)
+    if (!methodsByOwner.has(owner)) methodsByOwner.set(owner, [])
+    methodsByOwner.get(owner).push(s)
+  }
+  const membersOf = owner => methodsByOwner.get(owner) ?? []
+  for (const symbol of symbols) if (symbol.kind === 'class') { const c = jsClassFacts(masked, symbol, lineStart, lineOf, membersOf); if (c) facts.classes.push(c) }
 
-  const barriers = thisBarriers(masked)
+  // Function barriers are properly nested intervals and call sites come in offset order,
+  // so a sweep keeps the barriers enclosing the current call on a stack (innermost on top).
+  const barriers = thisBarriers(masked).sort((a, b) => a[0] - b[0])
+  const openBarriers = []
+  let nextBarrier = 0
+  const innermostBarrier = index => {
+    while (nextBarrier < barriers.length && barriers[nextBarrier][0] < index) {
+      const barrier = barriers[nextBarrier++]
+      while (openBarriers.length && openBarriers.at(-1)[1] <= barrier[0]) openBarriers.pop()
+      openBarriers.push(barrier)
+    }
+    while (openBarriers.length && openBarriers.at(-1)[1] <= index) openBarriers.pop()
+    return openBarriers.at(-1) ?? null
+  }
   const callRe = new RegExp(`(?<![\\w$.])((?:this|super|${JS_IDENT})(?:\\s*\\??\\.\\s*${JS_IDENT})*)\\s*(?:<[^<>()]*>)?\\s*\\(`, 'g')
   for (const m of masked.matchAll(callRe)) {
     const chain = m[1].split(/\s*\??\.\s*/)
@@ -477,7 +509,9 @@ function extractJs({ text, masked, symbols, imports, file }) {
     if (chain[0] === 'this' || chain[0] === 'super') {
       // `this` inside a nested `function` or object-literal method is not the class instance.
       const callerStart = caller ? lineStart(caller.startLine) : 0
-      const blockedAt = barriers.find(([from, to]) => from < m.index && to > m.index && lineOf(from) > (caller?.startLine ?? 0) && from > callerStart)
+      // Outer barriers start earlier, so if the innermost one is not inside the caller none is.
+      const inner = innermostBarrier(m.index)
+      const blockedAt = inner && lineOf(inner[0]) > (caller?.startLine ?? 0) && inner[0] > callerStart
       if (blockedAt) continue
     }
     const args = argumentShapes(masked.slice(open + 1, close), JS_IDENT)
@@ -487,12 +521,14 @@ function extractJs({ text, masked, symbols, imports, file }) {
   // Identifier uses of imported bindings that are not calls (types, constants, values).
   const locals = new Set(facts.imports.flatMap(imp => imp.bindings.map(b => b.local)))
   const importLines = new Set(facts.imports.map(imp => imp.line))
+  const nextChar = /\s*(\S)/y
   for (const local of locals) {
     const seen = new Set()
     for (const m of masked.matchAll(new RegExp(`(?<![\\w$.])${local.replace(/\$/g, '\\$')}(?![\\w$])(\\s*\\??\\.\\s*(${JS_IDENT}))?`, 'g'))) {
       const line = lineOf(m.index)
       if (importLines.has(line)) continue
-      const next = masked.slice(m.index + m[0].length).match(/^\s*(\S)/)?.[1]
+      nextChar.lastIndex = m.index + m[0].length
+      const next = nextChar.exec(masked)?.[1]
       if (next === '(') continue
       // An object key (`{ config: x }`) is a property name, not a use of the binding.
       const prev = masked.slice(Math.max(0, m.index - 20), m.index).match(/(\S)\s*$/)?.[1]
