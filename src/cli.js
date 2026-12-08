@@ -24,6 +24,7 @@ import { runLocalLatency } from './benchmark/latency.js'
 import { lintTaskSet } from './benchmark/tasklint.js'
 import { decomposeDiagnosticDirectory } from './benchmark/campaign.js'
 import { readJsonl } from './benchmark/report.js'
+import { resolvePortablePath } from './benchmark/portable-path.js'
 import { installAgentRule, AGENT_RULE } from './core/agent-rule.js'
 import { preflight, claudeHookOutput, installClaudeHook, CLAUDE_HOOK_MAX_CHARS, claudeHookGuidance } from './core/preflight.js'
 import { appDirectories } from './platform/paths.js'
@@ -338,7 +339,7 @@ async function main() {
     }
     if(sub==='first-relevant'&&pos[1]) {
       const runDir=path.resolve(pos[1]),rows=[]
-      const tasks=JSON.parse(await fs.readFile(JSON.parse(await fs.readFile(path.join(runDir,'manifest.json'),'utf8')).tasksFile,'utf8')).tasks
+      const tasks=JSON.parse(await fs.readFile(resolvePortablePath(JSON.parse(await fs.readFile(path.join(runDir,'manifest.json'),'utf8')).tasksFile,runDir),'utf8')).tasks
       for(const mode of ['baseline','stellar']) {
         for(const row of await readJsonl(path.join(runDir,`${mode}.jsonl`))) {
           const task=tasks.find(t=>t.id===row.taskId)

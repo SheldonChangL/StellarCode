@@ -69,7 +69,7 @@
       "taskHash": "c1ed9e17e30fb9a55705723f5cb3abd56865800c78cf192faa044b0898633f10",
       "campaignStartedAt": "2026-11-04T01:34:05.643Z",
       "repeat": 3,
-      "projectRoot": "/Users/sheldon.chang/Projects/Private/stellar-holdout-v056/reefmori",
+      "projectRoot": "~/Projects/Private/stellar-holdout-v056/reefmori",
       "repositoryIdentity": {
         "rootCommits": [
           "0be784d50f6700ebc95ecf9d5deef028c816bda2"
@@ -81,7 +81,7 @@
       "upgradedFromJsonl": false,
       "invalidReasons": [],
       "valid": true,
-      "reportFile": "/Users/sheldon.chang/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.5.6/holdout/reefmori/claude-20261104-093404/report.json"
+      "reportFile": "~/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.5.6/holdout/reefmori/claude-20261104-093404/report.json"
     },
     {
       "id": "jetchat-admin::claude::2026-11-04T02:01:27.779Z",
@@ -97,7 +97,7 @@
       "taskHash": "9b37b0d66c2abf3408fd357823faa992a31ae30ce1c2cdfecee50ae3bc1fdf98",
       "campaignStartedAt": "2026-11-04T02:01:27.779Z",
       "repeat": 3,
-      "projectRoot": "/Users/sheldon.chang/Projects/Private/stellar-holdout-v056/jetchat-admin",
+      "projectRoot": "~/Projects/Private/stellar-holdout-v056/jetchat-admin",
       "repositoryIdentity": {
         "rootCommits": [
           "2268f67797d8ddabb9690bc73944f3f5f0984b6c"
@@ -109,7 +109,7 @@
       "upgradedFromJsonl": false,
       "invalidReasons": [],
       "valid": true,
-      "reportFile": "/Users/sheldon.chang/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.5.6/holdout/jetchat-admin/claude-20261104-100126/report.json"
+      "reportFile": "~/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.5.6/holdout/jetchat-admin/claude-20261104-100126/report.json"
     },
     {
       "id": "nestmind::claude::2026-11-04T02:33:30.838Z",
@@ -125,7 +125,7 @@
       "taskHash": "202b18e852f25e391bfe5654213dca96adc948e634ae37228dd7bc3df57d88d0",
       "campaignStartedAt": "2026-11-04T02:33:30.838Z",
       "repeat": 3,
-      "projectRoot": "/Users/sheldon.chang/Projects/Private/stellar-holdout-v056/nestmind",
+      "projectRoot": "~/Projects/Private/stellar-holdout-v056/nestmind",
       "repositoryIdentity": {
         "rootCommits": [
           "4aa1734bce6bc1c646fde58b1ca0f5c20b327cd5"
@@ -137,7 +137,7 @@
       "upgradedFromJsonl": false,
       "invalidReasons": [],
       "valid": true,
-      "reportFile": "/Users/sheldon.chang/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.5.6/holdout/nestmind/claude-20261104-103330/report.json"
+      "reportFile": "~/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.5.6/holdout/nestmind/claude-20261104-103330/report.json"
     }
   ],
   "invalidCampaigns": [],
@@ -440,7 +440,7 @@
             "taskHash": "9b37b0d66c2abf3408fd357823faa992a31ae30ce1c2cdfecee50ae3bc1fdf98",
             "campaignStartedAt": "2026-11-04T02:01:27.779Z",
             "repeat": 3,
-            "projectRoot": "/Users/sheldon.chang/Projects/Private/stellar-holdout-v056/jetchat-admin",
+            "projectRoot": "~/Projects/Private/stellar-holdout-v056/jetchat-admin",
             "repositoryIdentity": {
               "rootCommits": [
                 "2268f67797d8ddabb9690bc73944f3f5f0984b6c"
@@ -452,7 +452,7 @@
             "upgradedFromJsonl": false,
             "invalidReasons": [],
             "valid": true,
-            "reportFile": "/Users/sheldon.chang/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.5.6/holdout/jetchat-admin/claude-20261104-100126/report.json"
+            "reportFile": "~/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.5.6/holdout/jetchat-admin/claude-20261104-100126/report.json"
           }
         ]
       }
@@ -669,7 +669,7 @@
             "taskHash": "202b18e852f25e391bfe5654213dca96adc948e634ae37228dd7bc3df57d88d0",
             "campaignStartedAt": "2026-11-04T02:33:30.838Z",
             "repeat": 3,
-            "projectRoot": "/Users/sheldon.chang/Projects/Private/stellar-holdout-v056/nestmind",
+            "projectRoot": "~/Projects/Private/stellar-holdout-v056/nestmind",
             "repositoryIdentity": {
               "rootCommits": [
                 "4aa1734bce6bc1c646fde58b1ca0f5c20b327cd5"
@@ -681,7 +681,7 @@
             "upgradedFromJsonl": false,
             "invalidReasons": [],
             "valid": true,
-            "reportFile": "/Users/sheldon.chang/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.5.6/holdout/nestmind/claude-20261104-103330/report.json"
+            "reportFile": "~/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.5.6/holdout/nestmind/claude-20261104-103330/report.json"
           }
         ]
       }
@@ -898,7 +898,7 @@
             "taskHash": "c1ed9e17e30fb9a55705723f5cb3abd56865800c78cf192faa044b0898633f10",
             "campaignStartedAt": "2026-11-04T01:34:05.643Z",
             "repeat": 3,
-            "projectRoot": "/Users/sheldon.chang/Projects/Private/stellar-holdout-v056/reefmori",
+            "projectRoot": "~/Projects/Private/stellar-holdout-v056/reefmori",
             "repositoryIdentity": {
               "rootCommits": [
                 "0be784d50f6700ebc95ecf9d5deef028c816bda2"
@@ -910,7 +910,7 @@
             "upgradedFromJsonl": false,
             "invalidReasons": [],
             "valid": true,
-            "reportFile": "/Users/sheldon.chang/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.5.6/holdout/reefmori/claude-20261104-093404/report.json"
+            "reportFile": "~/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.5.6/holdout/reefmori/claude-20261104-093404/report.json"
           }
         ]
       }

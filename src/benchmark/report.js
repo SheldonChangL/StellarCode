@@ -1,3 +1,4 @@
+import { portablePath } from './portable-path.js'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { BENCHMARK_CATEGORIES } from './tasks.js'
@@ -335,7 +336,8 @@ export async function benchmarkReport(baselineFile, stellarFile) {
   const report={
     schemaVersion:REPORT_SCHEMA_VERSION,
     campaign,
-    baselineFile:path.resolve(baselineFile),stellarFile:path.resolve(stellarFile),
+    // Relative to the run directory (where report.json is written), never the absolute path.
+    baselineFile:portablePath(baselineFile,path.dirname(baselineFile)),stellarFile:portablePath(stellarFile,path.dirname(baselineFile)),
     baseline,stellar,delta,correctnessVerified,acceptance,correctnessGate,attribution,coverage,
     repetitions:evidence.repetitions,confidence:evidence.confidence,
     categories:categoryBreakdown(paired),

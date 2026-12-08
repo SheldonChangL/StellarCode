@@ -13,10 +13,10 @@
   "agent": "claude",
   "agentVersion": "2.1.317 (Claude Code)",
   "model": null,
-  "projectRoot": "/Users/sheldon.chang/Projects/Private/stellar-holdout-v06/redmine-ai-agent",
+  "projectRoot": "~/Projects/Private/stellar-holdout-v06/redmine-ai-agent",
   "projectCommit": "5189f6bc861944f91abaa4682feec2c398a026bc",
   "projectDirtyCount": 0,
-  "tasksFile": "/Users/sheldon.chang/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.6/tasksets/redmine-ai-agent/tasks.json",
+  "tasksFile": "~/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.6/tasksets/redmine-ai-agent/tasks.json",
   "taskHash": "4ed1ae56b677329c5fc7e8a55fcf85acc38fc11a5ae3ba301bedbf9efc6d1d55",
   "taskCount": 12,
   "repeat": 3,
@@ -26,9 +26,9 @@
     "stellar"
   ],
   "files": {
-    "baseline": "/Users/sheldon.chang/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.6/holdout/redmine-ai-agent/claude-20261105-165419/baseline.jsonl",
-    "stellar-lexical": "/Users/sheldon.chang/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.6/holdout/redmine-ai-agent/claude-20261105-165419/stellar-lexical.jsonl",
-    "stellar": "/Users/sheldon.chang/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.6/holdout/redmine-ai-agent/claude-20261105-165419/stellar.jsonl"
+    "baseline": "~/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.6/holdout/redmine-ai-agent/claude-20261105-165419/baseline.jsonl",
+    "stellar-lexical": "~/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.6/holdout/redmine-ai-agent/claude-20261105-165419/stellar-lexical.jsonl",
+    "stellar": "~/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.6/holdout/redmine-ai-agent/claude-20261105-165419/stellar.jsonl"
   },
   "runtime": {
     "commit": "53f7974c8dae660cb6cff55a0a4904ea7d65b798",

@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "generatedAt": "2026-11-04T03:04:52.846Z",
-  "projectRoot": "/Users/sheldon.chang/Projects/Private/stellar-holdout-v056/nestmind",
+  "projectRoot": "~/Projects/Private/stellar-holdout-v056/nestmind",
   "projectCommit": "3dc749f17631259529aec8a13ff8e2ce5e4b3920",
-  "tasksFile": "/Users/sheldon.chang/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.5.6/nestmind/tasks.json",
+  "tasksFile": "~/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.5.6/nestmind/tasks.json",
   "taskHash": "202b18e852f25e391bfe5654213dca96adc948e634ae37228dd7bc3df57d88d0",
   "repeat": 7,
   "runtime": {
