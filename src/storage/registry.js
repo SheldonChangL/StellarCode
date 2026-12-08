@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { openDatabase, migrateRegistry, migrateProject } from './db.js'
+import { openDatabase, migrateRegistry, migrateProject, withTransaction } from './db.js'
 import { appDirectories } from '../platform/paths.js'
 import { projectIndexDirectory } from '../core/project.js'
 import { StellarError } from '../core/errors.js'
@@ -24,25 +24,33 @@ export async function registerProject(root, metadata, options = {}) {
 
   // A path may be re-initialized after its old .stellar metadata was deleted. Keep the
   // old per-project DB on disk, but let the new UUID own the live registry path.
-  const conflict = db.prepare('SELECT project_id FROM projects WHERE repo_path=? AND project_id<>?').get(absRoot, metadata.projectId)
-  if (conflict) db.prepare('DELETE FROM projects WHERE project_id=?').run(conflict.project_id)
+  // Check, delete and upsert are one IMMEDIATE transaction: two processes registering the
+  // same path under different IDs otherwise both pass the check and the second insert
+  // breaks the unique repo_path index.
+  try {
+    const row = withTransaction(db, () => {
+      const conflict = db.prepare('SELECT project_id FROM projects WHERE repo_path=? AND project_id<>?').get(absRoot, metadata.projectId)
+      if (conflict) db.prepare('DELETE FROM projects WHERE project_id=?').run(conflict.project_id)
 
-  db.prepare(`
-    INSERT INTO projects(project_id,display_name,repo_path,db_path,status,created_at,last_seen_at,last_accessed_at,missing_since,orphaned_at,last_error)
-    VALUES(?,?,?,?,?,?,?,?,NULL,NULL,NULL)
-    ON CONFLICT(project_id) DO UPDATE SET
-      display_name=excluded.display_name,
-      repo_path=excluded.repo_path,
-      db_path=excluded.db_path,
-      status=CASE WHEN projects.status='active' THEN 'active' ELSE 'idle' END,
-      last_seen_at=excluded.last_seen_at,
-      missing_since=NULL,
-      orphaned_at=NULL,
-      last_error=NULL
-  `).run(metadata.projectId, displayName, absRoot, dbPath, 'idle', now, now, now)
-  const row = db.prepare('SELECT * FROM projects WHERE project_id=?').get(metadata.projectId)
-  db.close()
-  return { ...row, dirs }
+      db.prepare(`
+      INSERT INTO projects(project_id,display_name,repo_path,db_path,status,created_at,last_seen_at,last_accessed_at,missing_since,orphaned_at,last_error)
+      VALUES(?,?,?,?,?,?,?,?,NULL,NULL,NULL)
+      ON CONFLICT(project_id) DO UPDATE SET
+        display_name=excluded.display_name,
+        repo_path=excluded.repo_path,
+        db_path=excluded.db_path,
+        status=CASE WHEN projects.status='active' THEN 'active' ELSE 'idle' END,
+        last_seen_at=excluded.last_seen_at,
+        missing_since=NULL,
+        orphaned_at=NULL,
+        last_error=NULL
+      `).run(metadata.projectId, displayName, absRoot, dbPath, 'idle', now, now, now)
+      return db.prepare('SELECT * FROM projects WHERE project_id=?').get(metadata.projectId)
+    })
+    return { ...row, dirs }
+  } finally {
+    db.close()
+  }
 }
 
 export async function projectRegistration(projectId, options = {}) {
