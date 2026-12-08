@@ -8,8 +8,11 @@ REPO="$1"; STAGE="$2"; REPEAT="$3"; IDS="${4:-}"; MODES="${MODES:-baseline,stell
 STELLAR_ROOT="${STELLAR_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}"
 # The private holdout checkout is machine-specific: set HOLDOUT_DIR.
 HOLDOUT="${HOLDOUT_DIR:?set HOLDOUT_DIR to the private holdout checkout (stellar-holdout-v07)}"
+# Task sets are private (they describe private repositories) and are not in this repository.
+# Set TASKSETS_DIR to the folder that holds them, laid out as validation/ was (<version>/...).
+TASKSETS_DIR="${TASKSETS_DIR:?set TASKSETS_DIR to the private task-set folder}"
 WT="$HOLDOUT/$REPO"
-TASKS="$STELLAR_ROOT/validation/v0.7/tasksets/$REPO/tasks.json"
+TASKS="$TASKSETS_DIR/v0.7/tasksets/$REPO/tasks.json"
 STAMP=$(date +%Y%m%d-%H%M%S)
 OUT="$STELLAR_ROOT/validation/v0.7/$STAGE/$REPO/claude-$STAMP"
 export STELLAR_DATA_DIR="$HOLDOUT/data/$REPO-$STAMP"

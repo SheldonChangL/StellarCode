@@ -74,7 +74,7 @@
         "rootCommits": [
           "0be784d50f6700ebc95ecf9d5deef028c816bda2"
         ],
-        "remote": "git@github.com:SheldonChangL/reefmori.git"
+        "remoteHash": "sha256:1179049fdc40d260"
       },
       "runtimeVerified": true,
       "sourceSchemaVersion": 5,
@@ -102,7 +102,7 @@
         "rootCommits": [
           "2268f67797d8ddabb9690bc73944f3f5f0984b6c"
         ],
-        "remote": "https://github.com/jet-opto/jetchat-admin.git"
+        "remoteHash": "sha256:02e728c8745476f7"
       },
       "runtimeVerified": true,
       "sourceSchemaVersion": 5,
@@ -130,7 +130,7 @@
         "rootCommits": [
           "4aa1734bce6bc1c646fde58b1ca0f5c20b327cd5"
         ],
-        "remote": "https://gitlab.saikah.com/harness/nestmind.git"
+        "remoteHash": "sha256:dd967fb812f04307"
       },
       "runtimeVerified": true,
       "sourceSchemaVersion": 5,
@@ -445,7 +445,7 @@
               "rootCommits": [
                 "2268f67797d8ddabb9690bc73944f3f5f0984b6c"
               ],
-              "remote": "https://github.com/jet-opto/jetchat-admin.git"
+              "remoteHash": "sha256:02e728c8745476f7"
             },
             "runtimeVerified": true,
             "sourceSchemaVersion": 5,
@@ -674,7 +674,7 @@
               "rootCommits": [
                 "4aa1734bce6bc1c646fde58b1ca0f5c20b327cd5"
               ],
-              "remote": "https://gitlab.saikah.com/harness/nestmind.git"
+              "remoteHash": "sha256:dd967fb812f04307"
             },
             "runtimeVerified": true,
             "sourceSchemaVersion": 5,
@@ -903,7 +903,7 @@
               "rootCommits": [
                 "0be784d50f6700ebc95ecf9d5deef028c816bda2"
               ],
-              "remote": "git@github.com:SheldonChangL/reefmori.git"
+              "remoteHash": "sha256:1179049fdc40d260"
             },
             "runtimeVerified": true,
             "sourceSchemaVersion": 5,

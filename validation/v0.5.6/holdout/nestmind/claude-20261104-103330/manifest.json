@@ -8,7 +8,7 @@
     "rootCommits": [
       "4aa1734bce6bc1c646fde58b1ca0f5c20b327cd5"
     ],
-    "remote": "https://gitlab.saikah.com/harness/nestmind.git"
+    "remoteHash": "sha256:dd967fb812f04307"
   },
   "agent": "claude",
   "agentVersion": "2.1.317 (Claude Code)",
