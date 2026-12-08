@@ -8,6 +8,7 @@ import { prepareBenchmarkSnapshot } from './snapshot.js'
 import { runAgent, commandVersion, envPath } from './agents.js'
 import { loadBenchmarkTasks, benchmarkConfigPath } from './tasks.js'
 import { StellarError } from '../core/errors.js'
+import { stripAgentRule } from '../core/agent-rule.js'
 import { sourceCoverage, completedEvidence } from './evidence.js'
 import { stellarContextArgs } from './agents.js'
 import { DELIVERY_MODES, PREFETCH_MODES, HOOK_MODES, latinSquareOrder, buildContextEnvelope, deliveryMetrics } from './delivery.js'
@@ -119,9 +120,7 @@ async function sanitizeStellarAgentRules(root) {
     const file = path.join(root, name)
     try {
       const text = await fs.readFile(file, 'utf8')
-      const cleaned = text
-        .replace(/\n?## StellarCode repository navigation\n[\s\S]*?(?=\n## |$)/g, '')
-        .trimEnd() + '\n'
+      const cleaned = stripAgentRule(text)
       if (cleaned !== text) await fs.writeFile(file, cleaned)
     } catch {}
   }
