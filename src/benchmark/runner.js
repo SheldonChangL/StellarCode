@@ -285,7 +285,7 @@ export async function runBenchmark({projectRoot,tasksFile,agent='codex',mode='bo
           const delivery=condition==='baseline'?{}:deliveryMetrics({condition,result,prefetch,expectedFiles:task.expectedFiles,answerFiles:answer.answerFiles??[]})
           const hook=HOOK_MODES.has(condition)?await hookDelivery(diagnosticDir,{env}):{}
           const row={
-            schemaVersion:4,taskId:task.id,repetition:r,category:task.category,categorySource:task.categorySource,benchmarkCategory:task.category,classifiedIntent,mode:condition,agent,agentVersion:agentInfo.version,model:model??null,runId:result.runId??null,signal:result.signal??null,
+            schemaVersion:4,taskId:task.id,repetition:r,category:task.category,categorySource:task.categorySource,benchmarkCategory:task.category,classifiedIntent,mode:condition,agent,agentVersion:agentInfo.version,model:model??null,runId:result.runId??null,signal:result.signal??null,timedOut:result.timedOut===true,
             projectCommit:commit,projectDirtyCount:dirty,exitCode:result.exitCode,durationMs:result.durationMs,firstRelevantMs,firstRelevantSourceMs:firstRelevantMs,...latency,
             inputTokens:result.metrics.usage.inputTokens,uncachedInputTokens:result.metrics.usage.uncachedInputTokens,cachedInputTokens:result.metrics.usage.cachedInputTokens,cacheWriteInputTokens:result.metrics.usage.cacheWriteInputTokens,
             outputTokens:result.metrics.usage.outputTokens,reasoningOutputTokens:result.metrics.usage.reasoningOutputTokens,costUsd:result.metrics.costUsd,
@@ -347,7 +347,7 @@ async function runFollowUp({agent,model,task,condition,r,orderIndex,commit,dirty
   const answer=judgeAnswer(judgeTask,result.metrics.structured)
   const grounding=judgePaths(judgeTask,[...firstReads,...reads,...(hook.hookSourceFiles??[])])
   const hints=hook.hookHints??[]
-  return {...base,runId:result.runId,exitCode:result.exitCode,signal:result.signal??null,durationMs:result.durationMs,
+  return {...base,runId:result.runId,exitCode:result.exitCode,signal:result.signal??null,timedOut:result.timedOut===true,durationMs:result.durationMs,
     inputTokens:result.metrics.usage.inputTokens,uncachedInputTokens:result.metrics.usage.uncachedInputTokens,cachedInputTokens:result.metrics.usage.cachedInputTokens,cacheWriteInputTokens:result.metrics.usage.cacheWriteInputTokens,
     outputTokens:result.metrics.usage.outputTokens,reasoningOutputTokens:result.metrics.usage.reasoningOutputTokens,costUsd:result.metrics.costUsd,modelTurns:result.metrics.turns.length,resultNumTurns:result.metrics.resultNumTurns,
     toolCalls:result.metrics.toolCalls,searchCalls:result.metrics.searchCalls,stellarCalls:result.metrics.stellarCalls,filesOpened:reads.length,filesOpenedList:reads,rawSourceBytesRead:result.metrics.sourceBytesRead,

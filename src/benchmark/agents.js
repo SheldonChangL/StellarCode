@@ -105,19 +105,87 @@ export function envPath(env) {
   return key ? env[key] : undefined
 }
 
+// Agent runs get a time limit and are ended as a whole process tree, so a hung CLI cannot
+// stall a campaign and the shells/tools it started cannot outlive it.
+export const DEFAULT_AGENT_TIMEOUT_MS = 15 * 60 * 1000
+const DEFAULT_KILL_GRACE_MS = 5000
+const DEFAULT_PROBE_TIMEOUT_MS = 30 * 1000
+
+function positiveMs(value, fallback) {
+  const n = Number(value)
+  return Number.isFinite(n) && n > 0 ? n : fallback
+}
+
+// On POSIX the agent leads its own process group (spawned detached), so signalling -pid
+// reaches everything it started. Windows has no groups: taskkill /T walks the tree.
+function signalTree(child, signal) {
+  if (child.pid == null) return
+  if (process.platform === 'win32') {
+    try { spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' }).on('error', () => {}) } catch {}
+    return
+  }
+  try { process.kill(-child.pid, signal) } catch { try { child.kill(signal) } catch {} }
+}
+
+// A detached group does not receive the terminal's Ctrl+C, so end live agents when the
+// campaign itself is interrupted or exits, then let the signal take its normal effect.
+const liveAgents = new Set()
+let exitHooks = null
+function removeExitHooks() {
+  if (!exitHooks) return
+  for (const [event, handler] of Object.entries(exitHooks)) process.removeListener(event, handler)
+  exitHooks = null
+}
+function trackAgent(child) {
+  liveAgents.add(child)
+  if (exitHooks) return
+  const endAll = () => { for (const c of liveAgents) signalTree(c, 'SIGKILL'); liveAgents.clear() }
+  exitHooks = { exit: endAll }
+  for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+    exitHooks[sig] = () => { endAll(); removeExitHooks(); process.kill(process.pid, sig) }
+  }
+  for (const [event, handler] of Object.entries(exitHooks)) process.on(event, handler)
+}
+function untrackAgent(child) {
+  liveAgents.delete(child)
+  if (!liveAgents.size) removeExitHooks()
+}
+
+// Spawns `bin args` as a tree that can be ended as one. `onTimeout` runs once when
+// `timeoutMs` passes; the tree then gets SIGTERM, and SIGKILL after `killGraceMs`.
+function spawnTree(bin, args, options, { timeoutMs, killGraceMs = DEFAULT_KILL_GRACE_MS, onTimeout } = {}) {
+  const child = spawn(...agentSpawnTarget(bin, args), { ...options, detached: process.platform !== 'win32' })
+  trackAgent(child)
+  let timer = null, grace = null
+  if (timeoutMs) {
+    timer = setTimeout(() => {
+      onTimeout?.()
+      signalTree(child, 'SIGTERM')
+      grace = setTimeout(() => signalTree(child, 'SIGKILL'), killGraceMs)
+    }, timeoutMs)
+  }
+  // When the agent itself is gone, anything still in its group is an orphan.
+  child.on('exit', () => { clearTimeout(timer); if (process.platform !== 'win32') signalTree(child, 'SIGKILL') })
+  child.on('close', () => { clearTimeout(timer); clearTimeout(grace); untrackAgent(child) })
+  child.on('error', () => { clearTimeout(timer); clearTimeout(grace); untrackAgent(child) })
+  return child
+}
+
 function capture(bin,args,env) {
+  const timeoutMs=positiveMs(env?.STELLAR_BENCH_PROBE_TIMEOUT_MS,DEFAULT_PROBE_TIMEOUT_MS)
   return new Promise(resolve=>{
-    const child=spawn(...agentSpawnTarget(bin,args),{env,stdio:['ignore','pipe','pipe']})
+    let timedOut=false
+    const child=spawnTree(bin,args,{env,stdio:['ignore','pipe','pipe']},{timeoutMs,killGraceMs:1000,onTimeout:()=>{timedOut=true}})
     let out='';child.stdout.on('data',d=>out+=d);child.stderr.on('data',d=>out+=d)
     child.on('error',e=>resolve({code:null,out,error:e.message}))
-    child.on('close',code=>resolve({code,out:out.trim(),error:null}))
+    child.on('close',code=>resolve(timedOut?{code:null,out:out.trim(),error:`${path.basename(bin)} ${args.join(' ')} timed out after ${timeoutMs} ms`}:{code,out:out.trim(),error:null}))
   })
 }
 
 export async function commandVersion(agent, env = process.env) {
   const bin = agentBinary(agent, env)
   const version=await capture(bin,['--version'],env)
-  if(version.code!==0)return {agent,bin,available:false,error:version.error??version.out??'not found',exitCode:version.code}
+  if(version.code!==0)return {agent,bin,available:false,error:version.error||version.out||'not found',exitCode:version.code}
   const help=await capture(bin,agent==='codex'?['exec','--help']:['--help'],env)
   const required=agent==='codex'
     ? ['--json','--sandbox','--ephemeral','--ignore-user-config','--ignore-rules']
@@ -182,7 +250,8 @@ Answer with the same final JSON object as before: {"summary":"...","files":["rep
 }
 
 // followUp: continue the session `resume` with a follow-up message instead of starting one.
-export async function runAgent({ agent, task, mode, cwd, env, model, maxTurns, onEvent, diagnosticDir, diagnostic = {}, envelope = null, settingsFile = null, resume = null, followUp = null }) {
+export async function runAgent({ agent, task, mode, cwd, env, model, maxTurns, onEvent, diagnosticDir, diagnostic = {}, envelope = null, settingsFile = null, resume = null, followUp = null, timeoutMs = null, killGraceMs = DEFAULT_KILL_GRACE_MS }) {
+  timeoutMs = positiveMs(timeoutMs ?? env?.STELLAR_BENCH_AGENT_TIMEOUT_MS, DEFAULT_AGENT_TIMEOUT_MS)
   const runId = randomUUID()
   if (followUp != null && (agent !== 'claude' || !resume)) throw new Error('A follow-up turn needs --agent claude and the session to resume')
   const prompt = followUp != null ? followUpPrompt(followUp) : isolatedPrompt(benchmarkPrompt({ prompt: task.prompt }, mode, { envelope }), runId)
@@ -256,7 +325,8 @@ export async function runAgent({ agent, task, mode, cwd, env, model, maxTurns, o
   function isSearchText(text) { return /(?:^|[\s;&|])(rg|grep|find|fd|tree|ls)(?:\s|$)/.test(text) || /search|glob|grep/i.test(text) }
 
   return await new Promise((resolve,reject)=>{
-    const child=spawn(...agentSpawnTarget(bin,args),{cwd,env,stdio:['ignore','pipe','pipe']})
+    let timedOut=false
+    const child=spawnTree(bin,args,{cwd,env,stdio:['ignore','pipe','pipe']},{timeoutMs,killGraceMs,onTimeout:()=>{timedOut=true}})
     let stdout='',stderr='',buffer=''
     child.on('error',error=>{closeOutputs();reject(error)})
     child.stderr.on('data',d=>{if(outputFiles.length)writeSync(outputFiles[2],d);stderr+=d.toString()})
@@ -344,7 +414,8 @@ export async function runAgent({ agent, task, mode, cwd, env, model, maxTurns, o
         estimated.unattributedVsProvider=Math.max(0,metrics.usage.inputTokens-estimated.knownTotal)
         await fs.writeFile(path.join(diagnosticDir,'token-attribution.json'),JSON.stringify({providerReported:{inputTokens:metrics.usage.inputTokens,cachedInputTokens:metrics.usage.cachedInputTokens,outputTokens:metrics.usage.outputTokens},estimated:{...estimated,note:'Estimated from UTF-8 bytes divided by four; provider input includes model context and tool schema that cannot be attributed exactly.'},interactions},null,2)+'\n')
       }
-      resolve({runId,sessionId:metrics.sessionId,exitCode:code,signal:signal??null,stdout,stderr,durationMs,startedAtEpochMs,commands,metrics:{...metrics,interactions,filesMentioned:[...metrics.filesMentioned].sort(),filesOpened:[...metrics.filesOpened].sort(),structured}})
+      if(timedOut)stderr+=`${stderr&&!stderr.endsWith('\n')?'\n':''}StellarCode benchmark: agent timed out after ${timeoutMs} ms and was stopped.\n`
+      resolve({runId,sessionId:metrics.sessionId,exitCode:code,signal:signal??null,timedOut,timeoutMs,stdout,stderr,durationMs,startedAtEpochMs,commands,metrics:{...metrics,interactions,filesMentioned:[...metrics.filesMentioned].sort(),filesOpened:[...metrics.filesOpened].sort(),structured}})
     })
   })
 }
