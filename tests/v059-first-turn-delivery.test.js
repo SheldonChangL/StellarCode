@@ -82,10 +82,13 @@ test('v0.5.9 prefetched source counts as grounding and as source bytes; delivery
   try {
     const result = await runDelivery(fixture)
     assert.deepEqual(Object.keys(result.files).sort(), [...DELIVERY_MODES].sort())
+    // BM-2: the order comes from the campaign seed; each row records its position in it.
+    const order = conditionOrder([...DELIVERY_MODES], 'delivery', 0, 1, { seed: result.manifest.orderSeed, taskId: 'auth' })
+    const position = mode => order.indexOf(mode) + 1
     const prefetch = (await readRows(result.files.prefetch))[0]
     assert.equal(prefetch.mode, 'prefetch')
     assert.equal(prefetch.deliveryMode, 'prefetch')
-    assert.equal(prefetch.conditionOrder, 2)
+    assert.equal(prefetch.conditionOrder, position('prefetch'))
     // No tool call at all, yet grounded: the delivered excerpt was supplied to the model.
     assert.equal(prefetch.toolCalls, 0)
     assert.equal(prefetch.sourceGrounded, true)
@@ -100,7 +103,7 @@ test('v0.5.9 prefetched source counts as grounding and as source bytes; delivery
     assert.equal(typeof prefetch.contextTopTarget, 'string')
     const pull = (await readRows(result.files.pull))[0]
     assert.equal(pull.deliveryMode, 'pull')
-    assert.equal(pull.conditionOrder, 1)
+    assert.equal(pull.conditionOrder, position('pull'))
     assert.equal(pull.groundedContextTurn, 1)
     assert.equal(pull.modelTurns, 3)
     assert.equal(pull.turnsAfterGroundedContextAvailable, 1)
@@ -108,7 +111,7 @@ test('v0.5.9 prefetched source counts as grounding and as source bytes; delivery
     // The agent's own context call returns the same deterministic payload as the prefetch.
     assert.equal(pull.contextTopTarget, prefetch.contextTopTarget)
     const contract = (await readRows(result.files['prefetch-contract']))[0]
-    assert.equal(contract.conditionOrder, 3)
+    assert.equal(contract.conditionOrder, position('prefetch-contract'))
     assert.equal(contract.duplicateReadRanges, 1)
     assert.ok(contract.duplicateReadBytes > 0 && contract.duplicateReadBytes < contract.contextSourceBytes)
     const report = await deliveryReport([`fixture=${result.outDir}`])

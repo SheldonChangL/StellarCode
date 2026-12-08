@@ -10,6 +10,8 @@
 // repository snapshot. Benchmark metadata (category, expected files, match mode, answer key)
 // never reaches these functions.
 
+import { createHash, randomInt } from 'node:crypto'
+
 export const DELIVERY_MODES = ['pull', 'prefetch', 'prefetch-contract']
 export const PREFETCH_MODES = new Set(['prefetch', 'prefetch-contract'])
 // hook: the product path. The agent CLI runs the real `stellar preflight --hook` through a
@@ -28,6 +30,31 @@ export function latinSquareOrder(modes, repetition) {
   if (!n) return []
   const shift = ((Number(repetition) - 1) % n + n) % n
   return [...modes.slice(shift), ...modes.slice(0, shift)]
+}
+
+// A Latin square by repetition alone gives every task the same order within a repetition,
+// so order effects (warm caches, rate limits) line up with conditions. Each task instead
+// gets its own shuffle, derived from the campaign seed and the task id, and the Latin
+// square rotates that per-task order across repetitions. Same seed -> same schedule.
+export function seededTaskOrder(modes, seed, taskId) {
+  const digest = createHash('sha256').update(`${seed}\u0000${taskId}`).digest()
+  let state = digest.readUInt32LE(0) || 0x9e3779b9
+  const next = () => {
+    state = (state ^ (state << 13)) >>> 0
+    state = (state ^ (state >>> 17)) >>> 0
+    state = (state ^ (state << 5)) >>> 0
+    return state / 0x100000000
+  }
+  const out = [...modes]
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(next() * (i + 1))
+    ;[out[i], out[j]] = [out[j], out[i]]
+  }
+  return out
+}
+
+export function newOrderSeed() {
+  return String(randomInt(0, 2 ** 47))
 }
 
 // The envelope format is shared with product delivery (`stellar preflight`).

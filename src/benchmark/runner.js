@@ -11,7 +11,7 @@ import { StellarError } from '../core/errors.js'
 import { stripAgentRule } from '../core/agent-rule.js'
 import { sourceCoverage, completedEvidence } from './evidence.js'
 import { stellarContextArgs } from './agents.js'
-import { DELIVERY_MODES, PREFETCH_MODES, HOOK_MODES, latinSquareOrder, buildContextEnvelope, deliveryMetrics } from './delivery.js'
+import { DELIVERY_MODES, PREFETCH_MODES, HOOK_MODES, latinSquareOrder, seededTaskOrder, newOrderSeed, buildContextEnvelope, deliveryMetrics } from './delivery.js'
 import { classifyIntent } from '../query/intent.js'
 import { runtimeFingerprint, fileSha256, latencyDecomposition, repositoryIdentity } from './campaign.js'
 
@@ -151,14 +151,20 @@ export function parseBenchmarkModes(mode) {
   return String(mode ?? '').split(',').map(value => value.trim()).filter(Boolean)
 }
 
-// Order of conditions within one task and repetition. The original two-condition design
-// alternates by task and repetition; any other set uses a deterministic Latin square.
-export function conditionOrder(modes, mode, taskIndex, repetition) {
+// Order of conditions within one task and repetition. With a campaign seed (every
+// runBenchmark campaign has one) each task gets its own seeded order, rotated across
+// repetitions. Without a seed the pre-seed schedule is kept so old campaigns reproduce:
+// the two-condition design alternates by task and repetition; any other set uses a
+// Latin square by repetition.
+export function conditionOrder(modes, mode, taskIndex, repetition, { seed = null, taskId = null } = {}) {
+  if (seed != null) return latinSquareOrder(seededTaskOrder(modes, seed, taskId ?? String(taskIndex)), repetition)
   if (mode === 'both') return (taskIndex + repetition) % 2 === 1 ? [...modes].reverse() : modes
   return latinSquareOrder(modes, repetition)
 }
 
-export async function runBenchmark({projectRoot,tasksFile,agent='codex',mode='both',model,limit,repeat=1,outDir,stellarBin,env=process.env,onProgress,keepWorktreeOnFailure=false,repository,taskIds,followUp=false}) {
+export async function runBenchmark({projectRoot,tasksFile,agent='codex',mode='both',model,limit,repeat=1,outDir,stellarBin,env=process.env,onProgress,keepWorktreeOnFailure=false,repository,taskIds,followUp=false,seed=null}) {
+  // Recorded in the manifest and every row; pass it back (--seed) to replay the schedule.
+  const orderSeed=seed!=null&&String(seed).trim()!==''?String(seed).trim():newOrderSeed()
   const configFile=tasksFile ?? await benchmarkConfigPath(projectRoot)
   const {tasks:loadedTasks}=await loadBenchmarkTasks(configFile)
   // A fixed subset is selected by id; the task file itself (and its hash) stays unchanged.
@@ -193,7 +199,7 @@ export async function runBenchmark({projectRoot,tasksFile,agent='codex',mode='bo
   const assertRuntimeUnchanged=async()=>{
     const now=await runtimeFingerprint(packageRoot)
     if(now.contentHash!==runtime.contentHash){
-      await fs.writeFile(path.join(destination,'manifest.json'),JSON.stringify({schemaVersion:3,invalid:true,reason:'runtime source changed during campaign',startedAt,runtime:{...runtime,changedDuringCampaign:true,contentHashAfter:now.contentHash}},null,2)+'\n')
+      await fs.writeFile(path.join(destination,'manifest.json'),JSON.stringify({schemaVersion:3,invalid:true,reason:'runtime source changed during campaign',startedAt,orderSeed,runtime:{...runtime,changedDuringCampaign:true,contentHashAfter:now.contentHash}},null,2)+'\n')
       throw new StellarError('StellarCode runtime source changed during the benchmark campaign; the campaign is invalid.','BENCHMARK_RUNTIME_CHANGED',2)
     }
   }
@@ -201,7 +207,7 @@ export async function runBenchmark({projectRoot,tasksFile,agent='codex',mode='bo
   for(let r=1;r<=repeat;r++) {
     for(let i=0;i<tasks.length;i++) {
       const task=tasks[i]
-      const ordered=conditionOrder(modes,mode,i,r)
+      const ordered=conditionOrder(modes,mode,i,r,{seed:orderSeed,taskId:task.id})
       for(const [orderIndex,condition] of ordered.entries()) {
         await assertRuntimeUnchanged()
         const base=await fs.mkdtemp(path.join(os.tmpdir(),'stellar-bench-'))
@@ -295,7 +301,7 @@ export async function runBenchmark({projectRoot,tasksFile,agent='codex',mode='bo
             sourceGroundingVerified:grounding.verified,sourceGrounded:result.exitCode===0?grounding.success:false,groundedExpectedFiles:grounding.matched,
             answerVerified:answer.verified,answerSuccess:result.exitCode===0?answer.success:false,matchedExpectedFiles:answer.matched,missingExpectedFiles:answer.missing,answerFiles:answer.answerFiles??[],
             final:result.metrics.structured??result.metrics.finalText,stderr:result.exitCode===0?'':result.stderr.slice(0,4000),
-            conditionOrder:orderIndex+1,...delivery,...hook
+            conditionOrder:orderIndex+1,orderSeed,...delivery,...hook
           }
           failed=!groundedSuccess
           const diagnosticFile=path.join(diagnosticDir,'diagnostic.json')
@@ -307,7 +313,7 @@ export async function runBenchmark({projectRoot,tasksFile,agent='codex',mode='bo
           await fs.appendFile(files[condition],JSON.stringify(row)+'\n')
           completed++;onProgress?.({phase:'done',task:task.id,mode:condition,repetition:r,completed,total,row})
           if(followUp) {
-            const followRow=await runFollowUp({agent,model,task,condition,r,orderIndex,commit,dirty,worktree,childEnv,settingsFile,diagnosticDir,agentInfo,first:result,firstRow:row,firstReads:sourceReadPaths,env})
+            const followRow=await runFollowUp({agent,model,task,condition,r,orderIndex,orderSeed,commit,dirty,worktree,childEnv,settingsFile,diagnosticDir,agentInfo,first:result,firstRow:row,firstReads:sourceReadPaths,env})
             failed=failed||!followRow.success
             await fs.appendFile(followUpFiles[condition],JSON.stringify(followRow)+'\n')
             completed++;onProgress?.({phase:'done',task:task.id,mode:condition,repetition:r,completed,total,row:followRow,turn:2})
@@ -322,7 +328,7 @@ export async function runBenchmark({projectRoot,tasksFile,agent='codex',mode='bo
     }
   }
   await assertRuntimeUnchanged()
-  const manifest={schemaVersion:3,followUp:Boolean(followUp),followUpFiles,createdAt:new Date().toISOString(),startedAt,completedAt:new Date().toISOString(),repository:repository??path.basename(projectRoot),repositoryIdentity:await repositoryIdentity(projectRoot),agent,agentVersion:agentInfo.version,model:model??null,projectRoot,projectCommit:commit,projectDirtyCount:dirty,tasksFile:configFile,taskHash,taskCount:tasks.length,repeat,modes,files,
+  const manifest={schemaVersion:3,followUp:Boolean(followUp),followUpFiles,createdAt:new Date().toISOString(),startedAt,completedAt:new Date().toISOString(),repository:repository??path.basename(projectRoot),repositoryIdentity:await repositoryIdentity(projectRoot),agent,agentVersion:agentInfo.version,model:model??null,projectRoot,projectCommit:commit,projectDirtyCount:dirty,tasksFile:configFile,taskHash,taskCount:tasks.length,repeat,modes,files,orderSeed,orderDesign:'seeded per-task shuffle, Latin square across repetitions',
     runtime:{...runtime,changedDuringCampaign:false},environment:{os:`${os.type()} ${os.release()} ${os.arch()}`,platform:process.platform,node:process.version},isolation:{freshAgentSession:true,detachedWorktree:true,stellarRulesRemovedFromWorktree:true,stellarContractInjectedViaPrompt:true,stableProjectIdentity:true,readOnlyIndexSnapshot:true,userMcpConfigIgnored:true,stellarIndexPreparedBeforeTimedRun:true,sourceGroundingRequired:true,rawAgentTelemetryPersisted:true}}
   await fs.writeFile(path.join(destination,'manifest.json'),JSON.stringify(manifest,null,2)+'\n')
   return {outDir:destination,files,followUpFiles,manifest}
@@ -333,9 +339,9 @@ export async function runBenchmark({projectRoot,tasksFile,agent='codex',mode='bo
 // the first turn read, so session-aware delivery and session hints act as in real use.
 // Usage and cost are this turn's own. The answer is judged on the follow-up's expected
 // files; source counts as grounded when it was read in either turn or attached to this one.
-async function runFollowUp({agent,model,task,condition,r,orderIndex,commit,dirty,worktree,childEnv,settingsFile,diagnosticDir,agentInfo,first,firstRow,firstReads,env}) {
+async function runFollowUp({agent,model,task,condition,r,orderIndex,orderSeed,commit,dirty,worktree,childEnv,settingsFile,diagnosticDir,agentInfo,first,firstRow,firstReads,env}) {
   const judgeTask={expectedFiles:task.followUp.expectedFiles,expectedMatch:task.followUp.expectedMatch}
-  const base={schemaVersion:4,turn:2,taskId:task.id,repetition:r,category:task.category,mode:condition,agent,agentVersion:agentInfo.version,model:model??null,firstRunId:first.runId??null,sessionId:first.sessionId??null,projectCommit:commit,projectDirtyCount:dirty,conditionOrder:orderIndex+1,firstTurnCostUsd:firstRow.costUsd,firstTurnSuccess:firstRow.success}
+  const base={schemaVersion:4,turn:2,taskId:task.id,repetition:r,category:task.category,mode:condition,agent,agentVersion:agentInfo.version,model:model??null,firstRunId:first.runId??null,sessionId:first.sessionId??null,projectCommit:commit,projectDirtyCount:dirty,conditionOrder:orderIndex+1,orderSeed,firstTurnCostUsd:firstRow.costUsd,firstTurnSuccess:firstRow.success}
   if(!first.sessionId)return {...base,success:false,skipped:'no-session'}
   const followDir=`${diagnosticDir}-followup`
   await fs.mkdir(followDir,{recursive:true,mode:0o700})
