@@ -54,7 +54,7 @@ Legend: ✅ implemented + locally tested, 🟡 implemented but needs external/pl
 | Deterministic context recommender | ✅ | query test |
 | Agent rule installer | ✅ | opt-in init flag |
 | Benchmark harness/reporter | ✅ | automated report test |
-| 12-task benchmark definition | ✅ | `benchmark/tasks.json` |
+| Benchmark task definition (v1 schema) | ✅ | `benchmark/tasks.v051.example.json`; the pre-v1 `benchmark/tasks.json` (signals only, no answer keys) was removed |
 | Real Claude/Codex A/B threshold proof | 🟡 | requires external agent runs/telemetry; example report is synthetic |
 
 ## MVP delivery interpretation
