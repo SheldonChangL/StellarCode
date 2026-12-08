@@ -66,8 +66,14 @@ function stripCommentsAndStrings(text) {
       out += c === '\n' ? '\n' : ' '; i++; continue
     }
     if (state === 'string') {
-      if (c === '\\') { out += '  '; i += 2; continue }
+      // Keep the newline of a `\`-continued line so masked line numbers stay aligned.
+      if (c === '\\' && n === '\r' && text[i + 2] === '\n') { out += '  \n'; i += 3; continue }
+      if (c === '\\') { out += n === '\n' ? ' \n' : '  '; i += 2; continue }
       if (c === quote) { out += ' '; i++; state = 'code'; continue }
+      // ' and " strings cannot contain a raw newline. Ending here recovers from text
+      // that only looks like a quote, e.g. JSX `<p>Don't</p>`, instead of masking the
+      // rest of the file.
+      if (c === '\n' && quote !== '`') { out += '\n'; i++; state = 'code'; continue }
       out += c === '\n' ? '\n' : ' '; i++; continue
     }
   }
