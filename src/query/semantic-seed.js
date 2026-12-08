@@ -18,6 +18,18 @@ const MARKUP_FILE = /\.(jsx|tsx|js|mjs|cjs|html?|vue|svelte|astro)$/i
 // `count > limit && retry < max` (which the old `>[^<>{}]*<` deleted) intact.
 const TEXT_NODE = /(<\/?[A-Za-z][\w.:-]*(?:\s[^<>]*)?\/?>|<>)[^<>{}]*(?=<[\/A-Za-z>])/g
 
+// `#` starts a comment in Python, shell, Ruby and YAML, but in JS/TS it is a private
+// field or method (`#secret`, `this.#tokenize()`), and treating it as a comment dropped the
+// rest of the line. Unknown files only lose `# ...` (hash then whitespace), which is how
+// those comments are written and never a private name.
+const HASH_COMMENT_FILE = /\.(py|pyi|sh|bash|zsh|rb|ya?ml|toml|r|pl)$/i
+const JS_FILE = /\.(jsx?|tsx?|mjs|cjs|mts|cts|vue|svelte|astro)$/i
+function hashComment(file) {
+  if (file != null && JS_FILE.test(String(file))) return /(?!)()/g
+  if (file != null && HASH_COMMENT_FILE.test(String(file))) return /(^|\s)#[^\n]*/g
+  return /(^|\s)#(?=\s|$)[^\n]*/gm
+}
+
 // Code evidence only: string literals, comments and JSX/HTML text describe the UI, not
 // the behavior (a page component's labels restate every domain word of a query).
 // `file` (optional) limits markup stripping to files that can contain markup.
@@ -25,7 +37,7 @@ export function codeOnly(text, file = null) {
   const code = String(text)
     .replace(/\/\*[\s\S]*?\*\//g, ' ')
     .replace(/(^|[^:])\/\/[^\n]*/g, '$1 ')
-    .replace(/(^|\s)#[^\n]*/g, '$1 ')
+    .replace(hashComment(file), '$1 ')
     .replace(/("""|''')[\s\S]*?\1/g, ' ')
     .replace(/`(?:\\.|[^`\\])*`/g, ' ')
     .replace(/"(?:\\.|[^"\\\n])*"/g, ' ')
