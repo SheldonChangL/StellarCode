@@ -1,0 +1,26 @@
+{
+  "name": "Stellar",
+  "leads": [
+    "sheldon"
+  ],
+  "main_branch": "main",
+  "test_command": "",
+  "integration_test_command": "",
+  "resources": [],
+  "lanes": [
+    {
+      "id": "setup",
+      "name": "契約與骨架",
+      "owner": "",
+      "tasks": [
+        {
+          "id": "S-1",
+          "title": "repo 骨架與 CI",
+          "deps": []
+        }
+      ]
+    }
+  ],
+  "created_by": "sheldon",
+  "milestones": []
+}
