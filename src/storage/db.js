@@ -21,7 +21,16 @@ function ensureColumn(db, table, definition) {
   if (!tableColumns(db, table).has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${definition}`)
 }
 
+// True when the file already carries this schema version: opening it then needs no write,
+// so read-only callers (every query) do not take the write lock.
+function schemaIsCurrent(db) {
+  try {
+    return db.prepare("SELECT value FROM schema_meta WHERE key='schema_version'").get()?.value === String(DB_SCHEMA_VERSION)
+  } catch { return false }
+}
+
 export function migrateRegistry(db) {
+  if (schemaIsCurrent(db)) return
   db.exec(`
     CREATE TABLE IF NOT EXISTS schema_meta (
       key TEXT PRIMARY KEY,
@@ -50,6 +59,7 @@ export function migrateRegistry(db) {
 }
 
 export function migrateProject(db) {
+  if (schemaIsCurrent(db)) return
   db.exec(`
     CREATE TABLE IF NOT EXISTS schema_meta (
       key TEXT PRIMARY KEY,
