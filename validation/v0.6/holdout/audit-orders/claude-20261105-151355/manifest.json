@@ -13,10 +13,10 @@
   "agent": "claude",
   "agentVersion": "2.1.317 (Claude Code)",
   "model": null,
-  "projectRoot": "/Users/sheldon.chang/Projects/Private/stellar-holdout-v06/audit-orders",
+  "projectRoot": "~/Projects/Private/stellar-holdout-v06/audit-orders",
   "projectCommit": "e47d84c13e91f4df5776cad5acb061e420ba43ce",
   "projectDirtyCount": 0,
-  "tasksFile": "/Users/sheldon.chang/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.6/tasksets/audit-orders/tasks.json",
+  "tasksFile": "~/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.6/tasksets/audit-orders/tasks.json",
   "taskHash": "1d0b98c3b246a57d4164f51bf4bc5e22fad512e05e5d7f01b66129cb0e547cd0",
   "taskCount": 12,
   "repeat": 3,
@@ -26,9 +26,9 @@
     "stellar"
   ],
   "files": {
-    "baseline": "/Users/sheldon.chang/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.6/holdout/audit-orders/claude-20261105-151355/baseline.jsonl",
-    "stellar-lexical": "/Users/sheldon.chang/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.6/holdout/audit-orders/claude-20261105-151355/stellar-lexical.jsonl",
-    "stellar": "/Users/sheldon.chang/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.6/holdout/audit-orders/claude-20261105-151355/stellar.jsonl"
+    "baseline": "~/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.6/holdout/audit-orders/claude-20261105-151355/baseline.jsonl",
+    "stellar-lexical": "~/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.6/holdout/audit-orders/claude-20261105-151355/stellar-lexical.jsonl",
+    "stellar": "~/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.6/holdout/audit-orders/claude-20261105-151355/stellar.jsonl"
   },
   "runtime": {
     "commit": "53f7974c8dae660cb6cff55a0a4904ea7d65b798",

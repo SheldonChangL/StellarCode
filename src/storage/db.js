@@ -6,7 +6,9 @@ import { DB_SCHEMA_VERSION } from '../core/constants.js'
 export async function openDatabase(file) {
   await fs.mkdir(path.dirname(file), { recursive: true })
   const db = new DatabaseSync(file)
-  db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=3000;')
+  // busy_timeout first: switching to WAL needs a lock, and without a timeout a process
+  // that opens the file while another one holds it fails at once with SQLITE_BUSY.
+  db.exec('PRAGMA busy_timeout=3000; PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;')
   return db
 }
 
@@ -19,7 +21,16 @@ function ensureColumn(db, table, definition) {
   if (!tableColumns(db, table).has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${definition}`)
 }
 
+// True when the file already carries this schema version: opening it then needs no write,
+// so read-only callers (every query) do not take the write lock.
+function schemaIsCurrent(db) {
+  try {
+    return db.prepare("SELECT value FROM schema_meta WHERE key='schema_version'").get()?.value === String(DB_SCHEMA_VERSION)
+  } catch { return false }
+}
+
 export function migrateRegistry(db) {
+  if (schemaIsCurrent(db)) return
   db.exec(`
     CREATE TABLE IF NOT EXISTS schema_meta (
       key TEXT PRIMARY KEY,
@@ -48,6 +59,7 @@ export function migrateRegistry(db) {
 }
 
 export function migrateProject(db) {
+  if (schemaIsCurrent(db)) return
   db.exec(`
     CREATE TABLE IF NOT EXISTS schema_meta (
       key TEXT PRIMARY KEY,

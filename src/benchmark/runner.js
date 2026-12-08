@@ -14,6 +14,7 @@ import { stellarContextArgs } from './agents.js'
 import { DELIVERY_MODES, PREFETCH_MODES, HOOK_MODES, latinSquareOrder, seededTaskOrder, newOrderSeed, buildContextEnvelope, deliveryMetrics } from './delivery.js'
 import { classifyIntent } from '../query/intent.js'
 import { runtimeFingerprint, fileSha256, latencyDecomposition, repositoryIdentity } from './campaign.js'
+import { portablePath, portablePathMap } from './portable-path.js'
 
 const execFileAsync=promisify(execFile)
 
@@ -270,6 +271,17 @@ export async function runBenchmark({projectRoot,tasksFile,agent='codex',mode='bo
           }
           onProgress?.({phase:'start',task:task.id,mode:condition,repetition:r,completed,total})
           const result=await runAgent({agent,task:{prompt:task.prompt},mode:condition,cwd:worktree,env:childEnv,model,maxTurns:task.maxTurns,diagnosticDir,envelope:PREFETCH_MODES.has(condition)?prefetch?.envelope.text??null:null,settingsFile,diagnostic:{mode:condition,taskId:task.id,agentVersion:agentInfo.version,stellarExecutable,projectRoot,worktreeRoot:worktree,...preflight,snapshot}})
+          // The hook result is known only from the agent's transcript. Its precomputed source
+          // counts as read only when the hook actually attached it, and only for the files
+          // the attachment names; a failed or timed-out hook delivered nothing.
+          const hook=HOOK_MODES.has(condition)?await hookDelivery(diagnosticDir,{env}):{}
+          if(prefetch&&HOOK_MODES.has(condition)) {
+            if(hook.hookDelivered!==true) prefetch=null
+            else if(Array.isArray(hook.hookSourceFiles)&&hook.hookSourceFiles.length) {
+              const attachedFiles=new Set(hook.hookSourceFiles)
+              prefetch={...prefetch,reads:prefetch.reads.filter(read=>attachedFiles.has(read.path))}
+            }
+          }
           if(prefetch) {
             // Delivered source was supplied to the model before turn 1: it counts as read.
             result.metrics.sourceReads=[...prefetch.reads,...(result.metrics.sourceReads??[])]
@@ -293,7 +305,6 @@ export async function runBenchmark({projectRoot,tasksFile,agent='codex',mode='bo
           // recorded next to the author's category to measure classification accuracy later.
           const classifiedIntent=classifyIntent(task.prompt).intent
           const delivery=condition==='baseline'?{}:deliveryMetrics({condition,result,prefetch,expectedFiles:task.expectedFiles,answerFiles:answer.answerFiles??[]})
-          const hook=HOOK_MODES.has(condition)?await hookDelivery(diagnosticDir,{env}):{}
           const row={
             schemaVersion:4,taskId:task.id,repetition:r,category:task.category,categorySource:task.categorySource,benchmarkCategory:task.category,classifiedIntent,mode:condition,agent,agentVersion:agentInfo.version,model:model??null,runId:result.runId??null,signal:result.signal??null,timedOut:result.timedOut===true,
             projectCommit:commit,projectDirtyCount:dirty,exitCode:result.exitCode,durationMs:result.durationMs,firstRelevantMs,firstRelevantSourceMs:firstRelevantMs,relevantSourceDelivered,...latency,
@@ -332,7 +343,7 @@ export async function runBenchmark({projectRoot,tasksFile,agent='codex',mode='bo
     }
   }
   await assertRuntimeUnchanged()
-  const manifest={schemaVersion:3,followUp:Boolean(followUp),followUpFiles,createdAt:new Date().toISOString(),startedAt,completedAt:new Date().toISOString(),repository:repository??path.basename(projectRoot),repositoryIdentity:await repositoryIdentity(projectRoot),agent,agentVersion:agentInfo.version,model:model??null,projectRoot,projectCommit:commit,projectDirtyCount:dirty,tasksFile:configFile,taskHash,taskCount:tasks.length,repeat,modes,files,orderSeed,orderDesign:'seeded per-task shuffle, Latin square across repetitions',
+  const manifest={schemaVersion:3,followUp:Boolean(followUp),followUpFiles:portablePathMap(followUpFiles,destination),createdAt:new Date().toISOString(),startedAt,completedAt:new Date().toISOString(),repository:repository??path.basename(projectRoot),repositoryIdentity:await repositoryIdentity(projectRoot),agent,agentVersion:agentInfo.version,model:model??null,projectRoot:portablePath(projectRoot,destination),projectCommit:commit,projectDirtyCount:dirty,tasksFile:portablePath(configFile,destination),taskHash,taskCount:tasks.length,repeat,modes,files:portablePathMap(files,destination),orderSeed,orderDesign:'seeded per-task shuffle, Latin square across repetitions',
     runtime:{...runtime,changedDuringCampaign:false},environment:{os:`${os.type()} ${os.release()} ${os.arch()}`,platform:process.platform,node:process.version},isolation:{freshAgentSession:true,detachedWorktree:true,stellarRulesRemovedFromWorktree:true,stellarContractInjectedViaPrompt:true,stableProjectIdentity:true,readOnlyIndexSnapshot:true,userMcpConfigIgnored:true,stellarIndexPreparedBeforeTimedRun:true,sourceGroundingRequired:true,rawAgentTelemetryPersisted:true}}
   await fs.writeFile(path.join(destination,'manifest.json'),JSON.stringify(manifest,null,2)+'\n')
   return {outDir:destination,files,followUpFiles,manifest}

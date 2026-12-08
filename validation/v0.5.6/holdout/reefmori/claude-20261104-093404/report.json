@@ -21,8 +21,8 @@
     },
     "manifestSchemaVersion": 3
   },
-  "baselineFile": "/Users/sheldon.chang/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.5.6/holdout/reefmori/claude-20261104-093404/baseline.jsonl",
-  "stellarFile": "/Users/sheldon.chang/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.5.6/holdout/reefmori/claude-20261104-093404/stellar.jsonl",
+  "baselineFile": "~/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.5.6/holdout/reefmori/claude-20261104-093404/baseline.jsonl",
+  "stellarFile": "~/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.5.6/holdout/reefmori/claude-20261104-093404/stellar.jsonl",
   "baseline": {
     "runs": 30,
     "verifiedRuns": 30,

@@ -6,6 +6,7 @@ import { DEFAULT_PORT } from '../core/constants.js'
 import { projectSummaries, reconcileProjects, resolveRegisteredProject, markProjectAccess } from '../storage/registry.js'
 import { ensureFreshProject } from '../core/global-runtime.js'
 import { graphData, searchProject, fileDetail, related, impact, contextForTask, architectureOverview, changes } from '../query/query-service.js'
+import { rejectForeignRequest } from './request-guard.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const publicDir = path.join(__dirname, 'public')
@@ -56,6 +57,8 @@ export async function createGlobalWebServer(options = {}) {
 
   const server = http.createServer(async (req, res) => {
     try {
+      const refused = rejectForeignRequest(req, { port: server.address()?.port, bindHost: host, allowedHosts: options.allowedHosts })
+      if (refused) return json(res, 403, { error: refused })
       const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`)
       if (url.pathname === '/api/projects') return json(res, 200, await projectSummaries({ ...options, dirs }))
 

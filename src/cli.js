@@ -13,7 +13,7 @@ import { createWebServer } from './web/server.js'
 import { createGlobalWebServer } from './web/global-server.js'
 import { startMcpServer } from './mcp/server.js'
 import { VERSION_LABEL } from './core/version.js'
-import { benchmarkReport, writeBenchmarkReport } from './benchmark/report.js'
+import { benchmarkReport, writeBenchmarkReport, MIN_REPETITIONS } from './benchmark/report.js'
 import { initBenchmarkConfig, benchmarkConfigPath } from './benchmark/tasks.js'
 import { runBenchmark, benchmarkDoctor } from './benchmark/runner.js'
 import { writeComparison } from './benchmark/generalization-report.js'
@@ -24,6 +24,7 @@ import { runLocalLatency } from './benchmark/latency.js'
 import { lintTaskSet } from './benchmark/tasklint.js'
 import { decomposeDiagnosticDirectory } from './benchmark/campaign.js'
 import { readJsonl } from './benchmark/report.js'
+import { resolvePortablePath } from './benchmark/portable-path.js'
 import { installAgentRule, AGENT_RULE } from './core/agent-rule.js'
 import { preflight, claudeHookOutput, installClaudeHook, CLAUDE_HOOK_MAX_CHARS, claudeHookGuidance } from './core/preflight.js'
 import { appDirectories } from './platform/paths.js'
@@ -55,7 +56,7 @@ const USAGE = `  stellar init [path] [--dry-run] [--install-agent-rule] [--insta
   stellar agent-rule
   stellar benchmark init [project-path] [--force]
   stellar benchmark doctor [--agent claude|codex|all] [--json]
-  stellar benchmark run [project-path] --agent claude|codex [--mode both|delivery|baseline,stellar,stellar-lexical,pull,prefetch,prefetch-contract] [--task-ids ID,...] [--model MODEL] [--repeat N] [--limit N] [--tasks FILE] [--out DIR] [--keep-worktree-on-failure] [--follow-up] [--seed SEED] [--json]
+  stellar benchmark run [project-path] --agent claude|codex [--mode both|delivery|baseline,stellar,stellar-lexical,pull,prefetch,prefetch-contract] [--task-ids ID,...] [--model MODEL] [--repeat N] [--limit N] [--tasks FILE] [--out DIR] [--keep-worktree-on-failure] [--follow-up] [--seed SEED] [--exploratory] [--json]   # --repeat defaults to 3; fewer needs --exploratory and cannot pass acceptance
   stellar benchmark report <baseline.jsonl> <stellar.jsonl> [--html FILE] [--json-out FILE]
   stellar benchmark compare [NAME=]<report.json>... [--html FILE] [--json-out FILE]
   stellar benchmark delivery-report [NAME=]<run-dir>... [--json-out FILE]
@@ -86,7 +87,7 @@ function commandUsage(command, sub) {
 
 function hasFlag(args, flag) { return args.includes(flag) }
 function flagValue(args, flag, fallback) { const i=args.indexOf(flag); return i>=0 && args[i+1] ? args[i+1] : fallback }
-function positional(args) { const out=[]; for(let i=0;i<args.length;i++){if(args[i].startsWith('--')){if(!['--json','--dry-run','--install-agent-rule','--install-hook','--hook','--claude','--purge','--purge-orphaned','--force','--keep-worktree-on-failure','--follow-up','--compact','--with-source'].includes(args[i]))i++;continue}out.push(args[i])} return out }
+function positional(args) { const out=[]; for(let i=0;i<args.length;i++){if(args[i].startsWith('--')){if(!['--json','--dry-run','--install-agent-rule','--install-hook','--hook','--claude','--purge','--purge-orphaned','--force','--keep-worktree-on-failure','--follow-up','--compact','--with-source','--exploratory'].includes(args[i]))i++;continue}out.push(args[i])} return out }
 function print(value, json = false, dense = false) {
   traceCliResult(process.argv[2], process.argv.slice(3), value)
   if (json && dense) console.log(JSON.stringify(value))
@@ -293,11 +294,15 @@ async function main() {
       return print(report,true)
     }
     if(sub==='run') {
-      const root=await queryRoot(args,pos[1]??process.cwd())
       const agent=flagValue(args,'--agent',null)
       if(!agent)throw new StellarError('benchmark run requires --agent claude|codex','USAGE',2)
+      // Acceptance needs MIN_REPETITIONS paired runs per task; fewer is only for exploration.
+      const repeat=Number(flagValue(args,'--repeat',MIN_REPETITIONS))
+      if(!Number.isInteger(repeat)||repeat<1)throw new StellarError('--repeat must be a positive integer','USAGE',2)
+      if(repeat<MIN_REPETITIONS&&!hasFlag(args,'--exploratory'))throw new StellarError(`--repeat ${repeat} is below the ${MIN_REPETITIONS} repetitions acceptance requires; add --exploratory to run it anyway (its report cannot pass)`,'USAGE',2)
+      const root=await queryRoot(args,pos[1]??process.cwd())
       const result=await runBenchmark({
-        projectRoot:root,agent,repository:flagValue(args,'--repository',undefined),mode:flagValue(args,'--mode','both'),taskIds:(flagValue(args,'--task-ids','')||'').split(',').map(v=>v.trim()).filter(Boolean),model:flagValue(args,'--model',undefined),repeat:Number(flagValue(args,'--repeat',1)),limit:Number(flagValue(args,'--limit',0)),
+        projectRoot:root,agent,repository:flagValue(args,'--repository',undefined),mode:flagValue(args,'--mode','both'),taskIds:(flagValue(args,'--task-ids','')||'').split(',').map(v=>v.trim()).filter(Boolean),model:flagValue(args,'--model',undefined),repeat,limit:Number(flagValue(args,'--limit',0)),
         keepWorktreeOnFailure:hasFlag(args,'--keep-worktree-on-failure'),followUp:hasFlag(args,'--follow-up'),seed:flagValue(args,'--seed',null),tasksFile:flagValue(args,'--tasks',undefined),outDir:flagValue(args,'--out',undefined),
         onProgress:hasFlag(args,'--json')?undefined:e=>{if(e.phase==='start')console.error(`[${e.completed+1}/${e.total}] ${e.mode} ${e.task}`)}
       })
@@ -334,7 +339,7 @@ async function main() {
     }
     if(sub==='first-relevant'&&pos[1]) {
       const runDir=path.resolve(pos[1]),rows=[]
-      const tasks=JSON.parse(await fs.readFile(JSON.parse(await fs.readFile(path.join(runDir,'manifest.json'),'utf8')).tasksFile,'utf8')).tasks
+      const tasks=JSON.parse(await fs.readFile(resolvePortablePath(JSON.parse(await fs.readFile(path.join(runDir,'manifest.json'),'utf8')).tasksFile,runDir),'utf8')).tasks
       for(const mode of ['baseline','stellar']) {
         for(const row of await readJsonl(path.join(runDir,`${mode}.jsonl`))) {
           const task=tasks.find(t=>t.id===row.taskId)

@@ -36,11 +36,13 @@ test('v0.5.4 benchmark aggregate uses only comparable paired runs and exposes ex
   try {
     const baselineFile=path.join(dir,'baseline.jsonl')
     const stellarFile=path.join(dir,'stellar.jsonl')
+    // BM-3: a passing efficiency gate needs at least three paired repetitions per task.
     const baseline=[
-      row('paired',1),
+      row('paired',1),row('paired',2),row('paired',3),
       row('baseline-only',1,{inputTokens:10000,toolCalls:100,sourceBytesRead:999999})
     ]
-    const stellar=[row('paired',1,{inputTokens:40,toolCalls:2,searchCalls:0,filesOpened:1,sourceBytesRead:500,firstRelevantMs:50})]
+    const better={inputTokens:40,toolCalls:2,searchCalls:0,filesOpened:1,sourceBytesRead:500,firstRelevantMs:50}
+    const stellar=[row('paired',1,better),row('paired',2,better),row('paired',3,better)]
     await fs.writeFile(baselineFile,baseline.map(v=>JSON.stringify(v)).join('\n')+'\n')
     await fs.writeFile(stellarFile,stellar.map(v=>JSON.stringify(v)).join('\n')+'\n')
 
@@ -49,16 +51,19 @@ test('v0.5.4 benchmark aggregate uses only comparable paired runs and exposes ex
     // latency decomposition); every v4 field asserted below is unchanged.
     assert.equal(report.schemaVersion,5)
     assert.deepEqual(report.coverage,{
-      baselineRuns:2,stellarRuns:1,pairedAvailableRuns:1,pairedRuns:1,
+      baselineRuns:4,stellarRuns:3,pairedAvailableRuns:3,pairedRuns:3,
       excludedFailedPairs:0,unpairedBaseline:1,unpairedStellar:0
     })
-    assert.equal(report.baseline.runs,1)
+    assert.equal(report.baseline.runs,3)
     assert.equal(report.baseline.avgInputTokens,100)
     assert.equal(report.stellar.avgInputTokens,40)
     assert.equal(report.correctnessPass,true)
     assert.equal(report.efficiencyPass,true)
     assert.equal(report.overallPass,true)
     assert.equal(report.passGate,report.overallPass)
+    assert.deepEqual(report.repetitions,{minimumRequired:3,minimumObserved:3,perTask:{paired:3},met:true})
+    assert.equal(report.acceptance.minimumRepetitions,true)
+    assert.equal(report.confidence.intervals.overallInputTokens.low,60)
   } finally {
     await fs.rm(dir,{recursive:true,force:true})
   }

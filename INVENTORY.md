@@ -17,7 +17,6 @@ Total files: 172
 - `benchmark/example-report-v052.json`
 - `benchmark/example-report.json`
 - `benchmark/stellar.example.jsonl`
-- `benchmark/tasks.json`
 - `benchmark/tasks.v051.example.json`
 - `bin/stellar.js`
 - `design-pack/INVENTORY.md`

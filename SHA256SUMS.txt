@@ -12,7 +12,6 @@ dc7bb6e07ea6c5e30a9bab1e8ff554996eb5a36db1ecfcb005f3b053b461ae98  ./benchmark/ex
 d08e2b2303c162558e8ea95bb426e02337296ba83f5be88b48d84c4abe36a939  ./benchmark/example-report-v052.json
 45f70df50f26553e3abdbfe14bcde451ddfd87e8621f03c1caa3c8dca18e9f7a  ./benchmark/example-report.json
 405b4de6d81655b785d417b46479ccab55acf3a2631fb2f5404ddd0dd4eb1e02  ./benchmark/stellar.example.jsonl
-dc348dc307a6d97a7365f509f87ec6e4f1ffa90c62a0766c17b9a8d0242667a7  ./benchmark/tasks.json
 1bcacc16820807975173478a699ccf0328af4bc3a7019132158abdf7eca82bb6  ./benchmark/tasks.v051.example.json
 a2d4680e35f644b0410c2631251b49f5602e147b3656f85fbca4d1cf9a564a3b  ./bin/stellar.js
 b0308ff89c32ea143dbd6f65c29c552a757ce1cf196173d8c784ff135aab9308  ./design-pack/INVENTORY.md

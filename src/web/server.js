@@ -4,6 +4,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DEFAULT_PORT } from '../core/constants.js'
 import { graphData, searchProject, fileDetail, related, impact, contextForTask, architectureOverview, changes } from '../query/query-service.js'
+import { rejectForeignRequest } from './request-guard.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const publicDir = path.join(__dirname, 'public')
@@ -35,6 +36,8 @@ export async function createWebServer(projectRoot, options = {}) {
   const host = options.host ?? '127.0.0.1'
   const server = http.createServer(async (req, res) => {
     try {
+      const refused = rejectForeignRequest(req, { port: server.address()?.port, bindHost: host, allowedHosts: options.allowedHosts })
+      if (refused) return json(res, 403, { error: refused })
       const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`)
       if (url.pathname === '/api/graph') return json(res, 200, await graphData(projectRoot, { limit: Number(url.searchParams.get('limit') || 5000) }))
       if (url.pathname === '/api/search') return json(res, 200, await searchProject(projectRoot, url.searchParams.get('q') || '', { limit: 12 }))

@@ -4,7 +4,7 @@
     "sheldon"
   ],
   "main_branch": "main",
-  "test_command": "",
+  "test_command": "PATH=/opt/homebrew/bin:$PATH npm test",
   "integration_test_command": "",
   "resources": [],
   "lanes": [

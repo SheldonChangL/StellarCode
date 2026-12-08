@@ -1,10 +1,12 @@
 #!/bin/sh
 # v0.6 semantic graph holdout: one repository, baseline / stellar-lexical / stellar, Latin square.
-# Usage: run-holdout.sh <repo> <out-stage> <modes> <repeat> [task-ids]
+# Usage: HOLDOUT_DIR=<dir> run-holdout.sh <repo> <out-stage> <modes> <repeat> [task-ids]
 set -eu
 REPO="$1"; STAGE="$2"; MODES="$3"; REPEAT="$4"; IDS="${5:-}"
-STELLAR_ROOT=/Users/sheldon.chang/Projects/Private/StellarCode_M0-M3_Complete
-HOLDOUT="${HOLDOUT_DIR:-/Users/sheldon.chang/Projects/Private/stellar-holdout-v06}"
+# This StellarCode checkout (the script lives in validation/<version>/); override with STELLAR_ROOT.
+STELLAR_ROOT="${STELLAR_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}"
+# The private holdout checkout is machine-specific: set HOLDOUT_DIR.
+HOLDOUT="${HOLDOUT_DIR:?set HOLDOUT_DIR to the private holdout checkout (stellar-holdout-v06)}"
 WT="$HOLDOUT/$REPO"
 TASKS="${TASKS_FILE:-$STELLAR_ROOT/validation/v0.6/tasksets/$REPO/tasks.json}"
 STAMP=$(date +%Y%m%d-%H%M%S)

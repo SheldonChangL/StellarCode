@@ -30,8 +30,10 @@ test('benchmark reporter evaluates MVP acceptance thresholds', async () => {
   const w=await makeWorkspace()
   try {
     const b=path.join(w.base,'baseline.jsonl'),s=path.join(w.base,'stellar.jsonl')
-    const baseline=[1,2,3,4].map(i=>JSON.stringify({schemaVersion:2,taskId:String(i),success:true,discoverySuccess:true,sourceGrounded:true,answerSuccess:true,discoveryToolCalls:20,discoveryTokens:10000,firstRelevantMs:10000,filesOpened:12})).join('\n')+'\n'
-    const stellar=[1,2,3,4].map(i=>JSON.stringify({schemaVersion:2,taskId:String(i),success:true,discoverySuccess:true,sourceGrounded:true,answerSuccess:true,discoveryToolCalls:8,discoveryTokens:5000,firstRelevantMs:4000,filesOpened:5})).join('\n')+'\n'
+    // BM-3: acceptance needs at least 3 paired repetitions per task.
+    const runs=[1,2,3,4].flatMap(i=>[1,2,3].map(r=>[i,r]))
+    const baseline=runs.map(([i,r])=>JSON.stringify({schemaVersion:2,taskId:String(i),repetition:r,success:true,discoverySuccess:true,sourceGrounded:true,answerSuccess:true,discoveryToolCalls:20,discoveryTokens:10000,firstRelevantMs:10000,filesOpened:12})).join('\n')+'\n'
+    const stellar=runs.map(([i,r])=>JSON.stringify({schemaVersion:2,taskId:String(i),repetition:r,success:true,discoverySuccess:true,sourceGrounded:true,answerSuccess:true,discoveryToolCalls:8,discoveryTokens:5000,firstRelevantMs:4000,filesOpened:5})).join('\n')+'\n'
     await fs.writeFile(b,baseline);await fs.writeFile(s,stellar)
     const report=await benchmarkReport(b,s)
     assert.equal(report.mvpThresholdsMet,true)

@@ -10,18 +10,39 @@
 
 import { CONFIDENCE_VALUE } from '../indexer/semantic-resolve.js'
 import { termCoverage } from './precision.js'
+// Files that can hold JSX/HTML markup. `.ts` cannot (`<T>` there is a generic), nor can
+// Python, Rust, Kotlin or Swift.
+const MARKUP_FILE = /\.(jsx|tsx|js|mjs|cjs|html?|vue|svelte|astro)$/i
+// A text node: what follows a real tag (`<p ...>`, `</p>`, `<>`) up to the next tag.
+// Requiring `<` to be followed by a letter, `/` or `>` keeps comparisons such as
+// `count > limit && retry < max` (which the old `>[^<>{}]*<` deleted) intact.
+const TEXT_NODE = /(<\/?[A-Za-z][\w.:-]*(?:\s[^<>]*)?\/?>|<>)[^<>{}]*(?=<[\/A-Za-z>])/g
+
+// `#` starts a comment in Python, shell, Ruby and YAML, but in JS/TS it is a private
+// field or method (`#secret`, `this.#tokenize()`), and treating it as a comment dropped the
+// rest of the line. Unknown files only lose `# ...` (hash then whitespace), which is how
+// those comments are written and never a private name.
+const HASH_COMMENT_FILE = /\.(py|pyi|sh|bash|zsh|rb|ya?ml|toml|r|pl)$/i
+const JS_FILE = /\.(jsx?|tsx?|mjs|cjs|mts|cts|vue|svelte|astro)$/i
+function hashComment(file) {
+  if (file != null && JS_FILE.test(String(file))) return /(?!)()/g
+  if (file != null && HASH_COMMENT_FILE.test(String(file))) return /(^|\s)#[^\n]*/g
+  return /(^|\s)#(?=\s|$)[^\n]*/gm
+}
+
 // Code evidence only: string literals, comments and JSX/HTML text describe the UI, not
 // the behavior (a page component's labels restate every domain word of a query).
-export function codeOnly(text) {
-  return String(text)
+// `file` (optional) limits markup stripping to files that can contain markup.
+export function codeOnly(text, file = null) {
+  const code = String(text)
     .replace(/\/\*[\s\S]*?\*\//g, ' ')
     .replace(/(^|[^:])\/\/[^\n]*/g, '$1 ')
-    .replace(/(^|\s)#[^\n]*/g, '$1 ')
+    .replace(hashComment(file), '$1 ')
     .replace(/("""|''')[\s\S]*?\1/g, ' ')
     .replace(/`(?:\\.|[^`\\])*`/g, ' ')
     .replace(/"(?:\\.|[^"\\\n])*"/g, ' ')
     .replace(/'(?:\\.|[^'\\\n])*'/g, ' ')
-    .replace(/>[^<>{}]*</g, '><')
+  return file != null && !MARKUP_FILE.test(String(file)) ? code : code.replace(TEXT_NODE, '$1')
 }
 
 const EXECUTABLE_KINDS = new Set(['function', 'method'])
@@ -105,7 +126,7 @@ export function selectSemanticSeeds(db, { role, candidates, terms = [], weights 
       if (entry.score > 0) {
         const name = termCoverage(String(symbol.name ?? ''), terms, weights)
         const body = candidate.lines ? candidate.lines.slice(Number(symbol.start_line) - 1, Number(symbol.end_line)).join('\n') : ''
-        const code = body ? termCoverage(codeOnly(body), terms, weights).matched : (entry.bodyTerms ?? [])
+        const code = body ? termCoverage(codeOnly(body, candidate.path), terms, weights).matched : (entry.bodyTerms ?? [])
         let covered = 0
         for (const term of new Set([...name.matched, ...code])) covered += weights.get(term) ?? 1
         const span = Math.max(1, Number(symbol.end_line) - Number(symbol.start_line) + 1)
