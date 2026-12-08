@@ -136,3 +136,34 @@ test('v0.8.5 two-turn benchmark: the second turn resumes the session and the hoo
     assert.match(hookCall.attached, /^StellarCode: Files linked to files already in this conversation/)
   } finally { await w.cleanup() }
 })
+
+// BM-4: hook runs counted the source the hook *would* attach as read even when the hook
+// never attached anything (failed, timed out). Only a delivered hook counts as grounding.
+test('BM-4: hook source counts as read only when the hook actually delivered it', async () => {
+  const w = await semanticRepo(REPO)
+  try {
+    const tasksFile = path.join(w.base, 'tasks.json')
+    // failures.js is only ever seen through the hook: the fake agent reads throttle.js.
+    await fs.writeFile(tasksFile, JSON.stringify({ version: 1, tasks: [{ id: 'lockout', prompt: NAMED, expectedFiles: ['src/auth/failures.js'] }] }))
+    const fake = path.join(w.base, 'fake-claude.mjs')
+    await fs.writeFile(fake, FAKE.replace("if(arg('--settings')){", "if(arg('--settings')&&!process.env.FAKE_SKIP_HOOK){"), { mode: 0o755 })
+    const run = async (name, extraEnv) => {
+      const env = { ...process.env, STELLAR_DATA_DIR: w.dirs.data, STELLAR_BENCH_CLAUDE_BIN: fake, CLAUDE_CONFIG_DIR: path.join(w.base, `claude-${name}`), FAKE_LOG: path.join(w.base, `log-${name}`), ...extraEnv }
+      const result = await runBenchmark({ projectRoot: w.repo, tasksFile, agent: 'claude', mode: 'hook', outDir: path.join(w.base, name), stellarBin: path.resolve('bin/stellar.js'), env })
+      return JSON.parse((await fs.readFile(result.files.hook, 'utf8')).trim().split('\n')[0])
+    }
+
+    const delivered = await run('delivered', {})
+    assert.equal(delivered.hookDelivered, true)
+    assert.ok(delivered.filesOpenedList.includes('src/auth/failures.js'))
+    assert.equal(delivered.sourceGrounded, true)
+    assert.equal(delivered.relevantSourceDelivered, true)
+
+    const missed = await run('missed', { FAKE_SKIP_HOOK: '1' })
+    assert.equal(missed.hookDelivered, false)
+    assert.ok(!missed.filesOpenedList.includes('src/auth/failures.js'), 'undelivered hook source must not count as read')
+    assert.ok(!missed.sourceReads.some(read => read.via === 'prefetch'))
+    assert.equal(missed.sourceGrounded, false)
+    assert.equal(missed.relevantSourceDelivered, false)
+  } finally { await w.cleanup() }
+})
