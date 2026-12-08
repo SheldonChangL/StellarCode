@@ -1,5 +1,6 @@
 // Delivery-experiment report: compares prefetch delivery modes with pull, per repository,
 // using same-campaign pairs (same task and repetition). Repo median is the primary view.
+import { resolvePortablePath } from './portable-path.js'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { readJsonl } from './report.js'
@@ -92,7 +93,7 @@ async function loadCampaign(label, dir) {
   }
   let expected = new Map()
   try {
-    const tasks = JSON.parse(await fs.readFile(manifest.tasksFile, 'utf8')).tasks
+    const tasks = JSON.parse(await fs.readFile(resolvePortablePath(manifest.tasksFile, dir), 'utf8')).tasks
     expected = new Map(tasks.map(task => [task.id, new Set(task.expectedFiles)]))
   } catch {}
   return { label, dir, manifest, rows, expected }

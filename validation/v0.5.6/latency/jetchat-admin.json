@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "generatedAt": "2026-11-04T03:04:30.844Z",
-  "projectRoot": "/Users/sheldon.chang/Projects/Private/stellar-holdout-v056/jetchat-admin",
+  "projectRoot": "~/Projects/Private/stellar-holdout-v056/jetchat-admin",
   "projectCommit": "c9256c06ff39fb2d3c4f5f73fe5be2439423cd9f",
-  "tasksFile": "/Users/sheldon.chang/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.5.6/jetchat-admin/tasks.json",
+  "tasksFile": "~/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.5.6/jetchat-admin/tasks.json",
   "taskHash": "9b37b0d66c2abf3408fd357823faa992a31ae30ce1c2cdfecee50ae3bc1fdf98",
   "repeat": 7,
   "runtime": {

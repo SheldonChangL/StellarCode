@@ -1,7 +1,7 @@
 # jetchat-admin v0.5.6 holdout — independent answer-key review
 
 - Reviewed: `draft-tasks.json` and `AUTHORING-draft.md` in this folder.
-- Repo: `/Users/sheldon.chang/Projects/Private/stellar-holdout-v056/jetchat-admin`. `git rev-parse HEAD` returned `c9256c06ff39fb2d3c4f5f73fe5be2439423cd9f`, and the worktree was clean.
+- Repo: `~/Projects/Private/stellar-holdout-v056/jetchat-admin`. `git rev-parse HEAD` returned `c9256c06ff39fb2d3c4f5f73fe5be2439423cd9f`, and the worktree was clean.
 - Method: git, rg, sed and cat on the repo only. I ran no `stellar` command, opened no `.stellar/` directory, and read nothing else under StellarCode_M0-M3_Complete.
 
 ## Summary

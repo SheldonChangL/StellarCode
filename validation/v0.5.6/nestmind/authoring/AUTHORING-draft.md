@@ -1,6 +1,6 @@
 # nestmind v0.5.6 holdout: authoring notes (draft)
 
-- Repository: `/Users/sheldon.chang/Projects/Private/stellar-holdout-v056/nestmind` @ `3dc749f17631259529aec8a13ff8e2ce5e4b3920` (read-only; `git status` was clean)
+- Repository: `~/Projects/Private/stellar-holdout-v056/nestmind` @ `3dc749f17631259529aec8a13ff8e2ce5e4b3920` (read-only; `git status` was clean)
 - Authored without StellarCode. No `stellar` command was run and no `.stellar/` directory was opened. I used only `git`, `find`, `rg`, `sed`, `cat` and `wc`, and read the source directly.
 - Category counts: navigation 3, flow 3, impact 3, editing-prep 3 (12 total). All tasks are backend (`apps/api`).
 - Existence check: every expectedFile passed `git -C <repo> cat-file -e HEAD:<path>`, run in a loop over all 29 paths. All returned `ok`.

@@ -14,6 +14,7 @@ import { stellarContextArgs } from './agents.js'
 import { DELIVERY_MODES, PREFETCH_MODES, HOOK_MODES, latinSquareOrder, seededTaskOrder, newOrderSeed, buildContextEnvelope, deliveryMetrics } from './delivery.js'
 import { classifyIntent } from '../query/intent.js'
 import { runtimeFingerprint, fileSha256, latencyDecomposition, repositoryIdentity } from './campaign.js'
+import { portablePath, portablePathMap } from './portable-path.js'
 
 const execFileAsync=promisify(execFile)
 
@@ -342,7 +343,7 @@ export async function runBenchmark({projectRoot,tasksFile,agent='codex',mode='bo
     }
   }
   await assertRuntimeUnchanged()
-  const manifest={schemaVersion:3,followUp:Boolean(followUp),followUpFiles,createdAt:new Date().toISOString(),startedAt,completedAt:new Date().toISOString(),repository:repository??path.basename(projectRoot),repositoryIdentity:await repositoryIdentity(projectRoot),agent,agentVersion:agentInfo.version,model:model??null,projectRoot,projectCommit:commit,projectDirtyCount:dirty,tasksFile:configFile,taskHash,taskCount:tasks.length,repeat,modes,files,orderSeed,orderDesign:'seeded per-task shuffle, Latin square across repetitions',
+  const manifest={schemaVersion:3,followUp:Boolean(followUp),followUpFiles:portablePathMap(followUpFiles,destination),createdAt:new Date().toISOString(),startedAt,completedAt:new Date().toISOString(),repository:repository??path.basename(projectRoot),repositoryIdentity:await repositoryIdentity(projectRoot),agent,agentVersion:agentInfo.version,model:model??null,projectRoot:portablePath(projectRoot,destination),projectCommit:commit,projectDirtyCount:dirty,tasksFile:portablePath(configFile,destination),taskHash,taskCount:tasks.length,repeat,modes,files:portablePathMap(files,destination),orderSeed,orderDesign:'seeded per-task shuffle, Latin square across repetitions',
     runtime:{...runtime,changedDuringCampaign:false},environment:{os:`${os.type()} ${os.release()} ${os.arch()}`,platform:process.platform,node:process.version},isolation:{freshAgentSession:true,detachedWorktree:true,stellarRulesRemovedFromWorktree:true,stellarContractInjectedViaPrompt:true,stableProjectIdentity:true,readOnlyIndexSnapshot:true,userMcpConfigIgnored:true,stellarIndexPreparedBeforeTimedRun:true,sourceGroundingRequired:true,rawAgentTelemetryPersisted:true}}
   await fs.writeFile(path.join(destination,'manifest.json'),JSON.stringify(manifest,null,2)+'\n')
   return {outDir:destination,files,followUpFiles,manifest}

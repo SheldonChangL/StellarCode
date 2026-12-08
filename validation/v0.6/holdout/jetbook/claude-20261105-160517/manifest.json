@@ -13,10 +13,10 @@
   "agent": "claude",
   "agentVersion": "2.1.317 (Claude Code)",
   "model": null,
-  "projectRoot": "/Users/sheldon.chang/Projects/Private/stellar-holdout-v06/jetbook",
+  "projectRoot": "~/Projects/Private/stellar-holdout-v06/jetbook",
   "projectCommit": "371b82ec72e3573f9f9afb256a820b7979450267",
   "projectDirtyCount": 0,
-  "tasksFile": "/Users/sheldon.chang/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.6/tasksets/jetbook/tasks.json",
+  "tasksFile": "~/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.6/tasksets/jetbook/tasks.json",
   "taskHash": "bdde5bbf91d9f95356208b55f90e00fcf4508a851dc26ca1879180fb2240c27e",
   "taskCount": 12,
   "repeat": 3,
@@ -26,9 +26,9 @@
     "stellar"
   ],
   "files": {
-    "baseline": "/Users/sheldon.chang/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.6/holdout/jetbook/claude-20261105-160517/baseline.jsonl",
-    "stellar-lexical": "/Users/sheldon.chang/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.6/holdout/jetbook/claude-20261105-160517/stellar-lexical.jsonl",
-    "stellar": "/Users/sheldon.chang/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.6/holdout/jetbook/claude-20261105-160517/stellar.jsonl"
+    "baseline": "~/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.6/holdout/jetbook/claude-20261105-160517/baseline.jsonl",
+    "stellar-lexical": "~/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.6/holdout/jetbook/claude-20261105-160517/stellar-lexical.jsonl",
+    "stellar": "~/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.6/holdout/jetbook/claude-20261105-160517/stellar.jsonl"
   },
   "runtime": {
     "commit": "53f7974c8dae660cb6cff55a0a4904ea7d65b798",

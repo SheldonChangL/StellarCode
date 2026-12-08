@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "generatedAt": "2026-11-04T01:30:27.580Z",
-  "projectRoot": "/Users/sheldon.chang/Projects/Private/stellar-holdout-v056/reefmori",
+  "projectRoot": "~/Projects/Private/stellar-holdout-v056/reefmori",
   "projectCommit": "6f2b9a5593c82f8b1430c1dc651e1d435808de69",
-  "tasksFile": "/Users/sheldon.chang/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.5.6/reefmori/tasks.json",
+  "tasksFile": "~/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.5.6/reefmori/tasks.json",
   "taskHash": "c1ed9e17e30fb9a55705723f5cb3abd56865800c78cf192faa044b0898633f10",
   "repeat": 7,
   "runtime": {

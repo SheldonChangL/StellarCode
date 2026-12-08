@@ -1,6 +1,6 @@
 # jetchat-admin v0.5.6 holdout — authoring notes (draft)
 
-- Repo: `/Users/sheldon.chang/Projects/Private/stellar-holdout-v056/jetchat-admin` @ `c9256c06ff39fb2d3c4f5f73fe5be2439423cd9f` (read-only, not modified).
+- Repo: `~/Projects/Private/stellar-holdout-v056/jetchat-admin` @ `c9256c06ff39fb2d3c4f5f73fe5be2439423cd9f` (read-only, not modified).
 - Authored with git / ls / rg / sed / cat only. No `stellar` command run, no `.stellar/` opened, no prior validation folders read.
 - Distribution: navigation 3, flow 3, impact 3, editing-prep 3 (12 tasks).
 - Subsystems covered: route guard (Next.js middleware), sign-in/session, members, conversations, admin accounts (users), shared table UI, menu/module mapping, AI assistant (tools, charts, runtime model settings).

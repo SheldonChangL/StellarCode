@@ -21,8 +21,8 @@
     },
     "manifestSchemaVersion": 3
   },
-  "baselineFile": "/Users/sheldon.chang/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.5.6/holdout/reefmori/codex-20261104-093515/baseline.jsonl",
-  "stellarFile": "/Users/sheldon.chang/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.5.6/holdout/reefmori/codex-20261104-093515/stellar.jsonl",
+  "baselineFile": "~/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.5.6/holdout/reefmori/codex-20261104-093515/baseline.jsonl",
+  "stellarFile": "~/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.5.6/holdout/reefmori/codex-20261104-093515/stellar.jsonl",
   "baseline": {
     "runs": 8,
     "verifiedRuns": 8,

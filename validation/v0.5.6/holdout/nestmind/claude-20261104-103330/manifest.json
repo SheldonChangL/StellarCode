@@ -13,10 +13,10 @@
   "agent": "claude",
   "agentVersion": "2.1.317 (Claude Code)",
   "model": null,
-  "projectRoot": "/Users/sheldon.chang/Projects/Private/stellar-holdout-v056/nestmind",
+  "projectRoot": "~/Projects/Private/stellar-holdout-v056/nestmind",
   "projectCommit": "3dc749f17631259529aec8a13ff8e2ce5e4b3920",
   "projectDirtyCount": 0,
-  "tasksFile": "/Users/sheldon.chang/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.5.6/nestmind/tasks.json",
+  "tasksFile": "~/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.5.6/nestmind/tasks.json",
   "taskHash": "202b18e852f25e391bfe5654213dca96adc948e634ae37228dd7bc3df57d88d0",
   "taskCount": 12,
   "repeat": 3,
@@ -25,8 +25,8 @@
     "stellar"
   ],
   "files": {
-    "baseline": "/Users/sheldon.chang/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.5.6/holdout/nestmind/claude-20261104-103330/baseline.jsonl",
-    "stellar": "/Users/sheldon.chang/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.5.6/holdout/nestmind/claude-20261104-103330/stellar.jsonl"
+    "baseline": "~/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.5.6/holdout/nestmind/claude-20261104-103330/baseline.jsonl",
+    "stellar": "~/Projects/Private/StellarCode_M0-M3_Complete/validation/v0.5.6/holdout/nestmind/claude-20261104-103330/stellar.jsonl"
   },
   "runtime": {
     "commit": "6c9eb49896a298f6edab6f7d0fa8cb59e03f2242",
