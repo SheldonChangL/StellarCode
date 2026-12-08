@@ -79,6 +79,33 @@ stellar mcp
 
 One stdio MCP server serves every registered project. Agents call `stellar_projects` first, then pass `project` to the other tools. Setup for Claude Code and the full tool list are in [docs/MCP_SETUP.md](docs/MCP_SETUP.md).
 
+## Claude Code hook (first-turn context)
+
+`stellar preflight` finds the code a task is about and attaches it to the prompt before the agent starts, so the agent does not spend its first turn searching for it.
+
+Install it in a registered repository:
+
+```bash
+stellar init --install-hook
+```
+
+This adds a `UserPromptSubmit` hook running `stellar preflight --hook` to `.claude/settings.json` (existing settings are kept) and the StellarCode rule to `CLAUDE.md`. Because `.claude/settings.json` is usually committed, teammates get the hook too; see [docs/SECURITY.md](docs/SECURITY.md).
+
+On each prompt the hook decides whether to attach anything:
+
+- Skipped: empty prompts, slash/shell commands, prompts with fewer than four distinct words (or eight CJK characters), and prompts that already carry an attachment.
+- With the default `--gate strict`, context is attached only when the prompt names an attached file or symbol and matches at least four distinct terms. `--gate any` attaches on any match.
+- Attached: up to six files and 160 lines of live source excerpts, capped at 9,800 characters, with guidance on how to treat them (`--guidance full`, the default, or `brief`). Excerpts already sent in the session, and files the conversation already has, are not sent again.
+- `--session-hints on` additionally names up to five files that git history or imports tie to files already in the conversation. It is off by default.
+
+To see what the hook would attach for a task without running Claude Code:
+
+```bash
+stellar preflight "fix the session timeout in the login flow" --claude
+```
+
+Without `--claude`, `stellar preflight` prints the context with no character limit or gate.
+
 ## Project lifecycle
 
 Registered projects move through:
@@ -110,6 +137,67 @@ stellar benchmark run --agent claude --mode both --repeat 3
 ```
 
 Each run writes `baseline.jsonl`, `stellar.jsonl`, `manifest.json`, `report.json` and `report.html` under `.stellar/benchmark/runs/`. An answer that names the right file without reading its source fails. Fewer than three repeats requires `--exploratory` and cannot pass acceptance. Task authoring: [docs/BENCHMARK_TASK_AUTHORING.md](docs/BENCHMARK_TASK_AUTHORING.md). Benchmark runs call external agent CLIs; see [docs/SECURITY.md](docs/SECURITY.md).
+
+## Commands
+
+Every command below is from `stellar help`. Query commands accept `--project NAME_OR_ID` to work from outside the repository and `--json` for machine-readable output. `stellar --version` prints the version.
+
+**Projects**
+
+| Command | What it does |
+| --- | --- |
+| `stellar init [path] [--dry-run] [--install-agent-rule] [--install-hook]` | Register a repository (writes `.stellar/project.json`; flags write more, see [docs/SECURITY.md](docs/SECURITY.md)) |
+| `stellar projects` | List registered projects and their lifecycle state |
+| `stellar scan [path]` | Full index of a repository |
+| `stellar sync [path]` | Incremental update of the index |
+| `stellar status [path]` | Index status of one project |
+| `stellar remove <project> [--purge]` | Unregister a project; `--purge` also deletes its index |
+| `stellar gc [--purge-orphaned]` | Check registered paths, drop cache of missing/orphaned projects and compact indexes; `--purge-orphaned` also removes orphaned projects and their indexes |
+
+**Queries**
+
+| Command | What it does |
+| --- | --- |
+| `stellar search <query> [path]` | Rank files and symbols for a query (`stellar find` is an alias) |
+| `stellar file <relative-path> [project-path]` | One file's symbols and relations |
+| `stellar symbol <query> [project-path]` | Find symbols by name |
+| `stellar related <path-or-symbol> [project-path]` | Direct neighbours of a file or symbol |
+| `stellar impact <path-or-symbol> [project-path] [--depth N]` | What depends on a file or symbol, transitively |
+| `stellar context <task> [project-path] [--compact] [--with-source] [--max-files N] [--max-lines N] [--max-bytes N]` | Task-shaped context: targets, related evidence and source excerpts |
+| `stellar source <relative-path> [project-path] [--lines START:END]` | Print source lines from the working tree |
+| `stellar architecture [project-path]` | Module-level overview of a project |
+
+**Agents**
+
+| Command | What it does |
+| --- | --- |
+| `stellar preflight <task> [project-path] [--claude] [--guidance full\|brief] [--gate strict\|any]` | The context a first turn would ask for |
+| `stellar preflight --hook [--guidance full\|brief] [--gate strict\|any] [--session-hints off\|on]` | Claude Code `UserPromptSubmit` hook (reads the event JSON on stdin) |
+| `stellar mcp [project-path]` | MCP stdio server for every registered project |
+| `stellar agent-rule` | Print the agent rule that `--install-agent-rule` writes |
+
+**UI**
+
+| Command | What it does |
+| --- | --- |
+| `stellar ui [--port 7432]` | Global web UI on `127.0.0.1` |
+| `stellar serve [project-path] [--port 7432]` | Legacy single-project UI when a path is given; otherwise the global UI |
+
+**Benchmark**
+
+| Command | What it does |
+| --- | --- |
+| `stellar benchmark init [project-path] [--force]` | Create `.stellar/benchmark/tasks.json` |
+| `stellar benchmark doctor [--agent claude\|codex\|all]` | Check that the agent CLIs can run |
+| `stellar benchmark run [project-path] --agent claude\|codex [--mode ...] [--repeat N] ...` | Paired A/B runs; `stellar help` lists every option |
+| `stellar benchmark report <baseline.jsonl> <stellar.jsonl> [--html FILE] [--json-out FILE]` | Report for one baseline/Stellar pair |
+| `stellar benchmark compare [NAME=]<report.json>...` | Compare several reports |
+| `stellar benchmark delivery-report [NAME=]<run-dir>...` | Report for first-turn delivery runs |
+| `stellar benchmark semantic-slice [project-path] --tasks FILE` | Score semantic slices against a task file |
+| `stellar benchmark semantic-report [NAME=]<run-dir>... [--md FILE]` | Report for semantic-slice runs |
+| `stellar benchmark latency [project-path] --tasks FILE [--repeat N]` | Query latency per task |
+| `stellar benchmark lint-tasks <tasks.json> [--repo PATH] [--commit REV]` | Validate a task file against a repository |
+| `stellar benchmark first-relevant <run-dir>` | Time to the first relevant source read in a run |
 
 ## Storage
 
