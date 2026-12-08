@@ -33,10 +33,10 @@ Against an agent without StellarCode, neither the hook nor the context tool reac
 ## Why the 50% target is out of reach on these tasks (descriptive)
 
 - `baseline` is already fast: a median of 3.8 to 4.6 seconds from spawn to the first expected file. Its first search usually lands on it: of 144 `v0.7/holdout` `baseline` runs, the first expected-file source came from a `Grep` result in 97, `Read` in 41, `Bash` in 6.
-- A delivered run cannot be faster than its first model event, which includes agent startup, the hook and one model round trip: 4.1s median for `hook` here. A 50% cut of `baseline`'s 3.8 seconds would need 1.9 seconds.
+- A delivered run cannot be faster than its first model event, which includes agent startup, the hook and one model round trip; `hook` runs reach relevant source at 4.1s median here. A 50% cut of `baseline`'s 3.8 seconds would need 1.9 seconds.
 - In `campaign3` the hook attached source in 12 of 44 turn-1 runs (all serialwrap; none in mac-kvm), so most `hook` runs found the file the way `pull` does.
 
-Counting a `Grep` result as reading the file is the plan's definition ("any read of the file counts"). Not counting it (descriptive, not in the reading): `baseline` → `hook` in `campaign3` 4.5s → 4.1s (−9.0%), `baseline` → `stellar` in `v0.7/holdout` 6.8s → 5.1s (−25.7%), `pull` → `hook` −20.8%. Even then, no comparison against `baseline` reaches the 25% gate.
+Counting a `Grep` result as reading the file is the plan's definition ("any read of the file counts"). Not counting it (descriptive, not in the reading): `baseline` → `hook` in `campaign3` 4.5s → 4.1s (−9.0%), `baseline` → `stellar` in `v0.7/holdout` 6.8s → 5.1s (−25.7%), `pull` → `hook` −20.8%. Counted that way, `baseline` → `stellar` crosses 25%, but the gated comparison (`campaign3`, the shipped hook) stays at 9%.
 
 ## Limits
 
