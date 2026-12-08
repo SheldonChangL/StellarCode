@@ -6,7 +6,7 @@ v0.5 changed StellarCode from a per-repository web server into a **multi-project
 
 ## Requirements
 
-- Node.js 22.5+
+- Node.js 22.13+ (or 23.4+): the first releases where `node:sqlite` works without a flag
 - Git recommended
 - macOS, Linux, or Windows
 

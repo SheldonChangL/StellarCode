@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 // Node 22 still labels node:sqlite as experimental. StellarCode intentionally targets
-// Node 22.5+ and exercises SQLite through its test suite, so hide only this one noisy
+// Node 22.13+ (node:sqlite without a flag; see package.json engines) and exercises SQLite through its test suite, so hide only this one noisy
 // runtime warning from the end-user CLI while preserving every other warning.
 const originalEmitWarning = process.emitWarning.bind(process)
 process.emitWarning = (warning, ...args) => {
