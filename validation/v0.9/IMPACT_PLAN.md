@@ -128,6 +128,42 @@ The MVP target names discovery tokens; this measures all input tokens, which is 
 - Order is seeded per task (BM-2) and recorded. Repositories run one after another, within one usage window each.
 - The scorer is committed before phase 1 and is not changed after it.
 
+## Amendment 1: repositories (before any task was drawn or StellarCode run on them)
+
+53 public repositories were screened by GitHub metadata. The maintainer approved:
+
+| Kind | Repository | Commit | Production TypeScript files | Reserve |
+|---|---|---|---|---|
+| application | umami-software/umami | `71b7be542490e6b7b342e4cf6873af592fbc1833` | 1,272 | seerr-team/seerr |
+| library | pixijs/pixijs | `279e1bbe570ed75f24371425715f4ec175f4f69f` | 764 | typeorm/typeorm |
+| monorepo | typescript-eslint/typescript-eslint | `05c212380516fd1d20a0cbbbee95b5ae09e256f3` | 1,035 | open-telemetry/opentelemetry-js |
+
+All three are MIT and type-check with no errors: pixijs with the build configuration its `test:types` script uses, umami with `tsc` once its database client and its two own packages are generated (it has no separate type-check command), typescript-eslint with its `build` and `typecheck` commands (`website` and `website-eslint` left out).
+
+`impact-candidates.mjs` counted the symbols that fit the selection rule:
+
+| | distinct name | shared name | in between |
+|---|---|---|---|
+| umami | 89 | 5 | 1 |
+| pixijs | 90 | 45 | 9 |
+| typescript-eslint, after the exclusion below | 33 | 3 | 2 |
+
+Changes that follow from the counts:
+
+- **Shared names are a third of the tasks, not half.** umami and typescript-eslint do not have six each.
+
+| Tasks (pilot + confirmatory) | distinct name | shared name |
+|---|---|---|
+| umami | 3 + 5 | 1 + 3 |
+| pixijs | 2 + 4 | 2 + 4 |
+| typescript-eslint | 3 + 7 | 1 + 1 |
+| Total | 8 + 16 | 4 + 8 |
+
+- **At most one task per defining file.**
+- **No task is drawn from typescript-eslint's `packages/ast-spec` or `packages/website`.** The build copies the `ast-spec` types into an untracked file that the other packages import, so the compiler does not connect them to the tracked definition and the key would miss files. `packages/website` is left out for a similar reason: 12 imports through its own `@site` alias do not resolve.
+
+Shared-name results rest mostly on pixijs and stay descriptive.
+
 ## Limits
 
 - TypeScript only, because the compiler gives an objective key. Other languages need their own.
