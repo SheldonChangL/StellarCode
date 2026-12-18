@@ -60,7 +60,7 @@ Every tool except `stellar_projects` also accepts `project`, `projectId` or `pro
 | `stellar_file` | `path` | — | Purpose, symbols, imports, reverse dependencies and tests of one file. |
 | `stellar_symbol` | `query` | `limit` (1–30) | Symbol name to file and line ranges. |
 | `stellar_related` | `target` | `limit` (1–100) | Direct incoming and outgoing relationships of a file or symbol. |
-| `stellar_impact` | `target` | `depth` (1–6), `limit` (1–200) | Bounded reverse-dependency traversal: likely impacted files and tests. |
+| `stellar_impact` | `target` (`path`, `path#Name` or a name) | `depth` (1–6), `limit` (1–200, depth 2 and beyond) | Files that use the symbol, or any symbol of the file: every direct user, then importers of those. Calls matched only by a method's name are marked `confidence: "name"`. |
 | `stellar_context` | `task` | `withSource`, `depth` (0–2) | Compact primary targets plus bounded grounded related evidence; `relatedHints` are metadata only. With `withSource: true`, includes source excerpts. |
 | `stellar_source` | `path` | `lines` (`START:END`) | A bounded source excerpt of one file. |
 | `stellar_architecture` | — | — | Application entries, structural core files, role counts and modules. |

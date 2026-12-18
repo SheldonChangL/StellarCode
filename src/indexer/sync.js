@@ -3,7 +3,7 @@ import fs from 'node:fs/promises'
 import crypto from 'node:crypto'
 import { scanRepository } from './scanner.js'
 import { parseFile } from './parser.js'
-import { gitActivity, gitHead, gitRenameHints, gitStatus } from './git.js'
+import { gitActivity, gitHead, gitRenameHints, gitStatus, gitTrackedFiles } from './git.js'
 import { nextGraphVersion, openProjectStore, projectMeta } from '../storage/project-store.js'
 import { withTransaction } from '../storage/db.js'
 import { readProjectMetadata } from '../core/project.js'
@@ -57,6 +57,34 @@ export async function loadPathAliases(root) {
     return aliases.sort((a, b) => b.prefix.length - a.prefix.length)
   }
   return []
+}
+
+// A monorepo imports its own packages by name (`@scope/pkg`, `@scope/pkg/sub`). Each tracked
+// package.json below the root maps its name, and every subpath in `exports`, to the source
+// that its published entry is built from (`dist/x.d.ts` or `dist/x.js` -> `src/x`), so those
+// imports resolve to repository files. Names only: nothing else in the manifest is read.
+export async function loadWorkspaceAliases(root) {
+  const aliases = []
+  for (const manifest of await gitTrackedFiles(root, ':(glob)**/package.json')) {
+    const dir = path.posix.dirname(manifest)
+    if (dir === '.' || manifest.includes('node_modules/')) continue
+    let pkg
+    try { pkg = JSON.parse(await fs.readFile(path.join(root, manifest), 'utf8')) } catch { continue }
+    if (typeof pkg?.name !== 'string' || !pkg.name) continue
+    const entries = pkg.exports && typeof pkg.exports === 'object' && !Array.isArray(pkg.exports) && Object.keys(pkg.exports).some(k => k.startsWith('.'))
+      ? pkg.exports : { '.': pkg.exports ?? pkg.types ?? pkg.typings ?? pkg.module ?? pkg.main ?? null }
+    for (const [subpath, value] of Object.entries(entries)) {
+      if (subpath.includes('*') || subpath.endsWith('package.json')) continue
+      const entry = typeof value === 'string' ? value : value?.types ?? value?.import ?? value?.require ?? value?.default
+      const stem = typeof entry === 'string'
+        ? entry.replace(/^\.\//, '').replace(/^(dist|lib|build|out)\//, 'src/').replace(/(\.d)?\.[mc]?[jt]sx?$/, '')
+        : 'src/index'
+      const targets = [path.posix.join(dir, stem)]
+      if (stem !== 'src/index' && subpath === '.') targets.push(path.posix.join(dir, 'src/index'))
+      aliases.push({ prefix: path.posix.join(pkg.name, subpath), suffix: null, targets })
+    }
+  }
+  return aliases.sort((a, b) => b.prefix.length - a.prefix.length)
 }
 
 function jsCandidates(base) {
@@ -318,7 +346,7 @@ export async function syncProject(root, options = {}) {
     }
   }
   const gitCounts = await gitActivity(root)
-  const aliases = await loadPathAliases(root)
+  const aliases = [...await loadPathAliases(root), ...await loadWorkspaceAliases(root)]
   const renames = await gitRenameHints(root)
   if (!status.length) status = await gitStatus(root)
 
