@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Draws the impact tasks from impact-candidates.mjs output, as IMPACT_PLAN.md (amendment 1)
 // allocates them: per repository and stratum, pilot and confirmatory counts, at most one task
-// per defining file, seeded. Writes selection.json (answer keys included) into a private
+// per defining file, seeded. The scarcer shared stratum is drawn first, so a distinct-name
+// task cannot take the only file a shared-name candidate lives in. Writes selection.json (answer keys included) into a private
 // folder; nothing it writes belongs in this repository.
 //
 // Usage: node validation/v0.9/impact-draw.mjs <candidates-dir> <out-dir> [--seed TEXT]
@@ -10,9 +11,9 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 
 const ALLOCATION = {
-  umami: { distinct: [3, 5], shared: [1, 3] },
-  pixijs: { distinct: [2, 4], shared: [2, 4] },
-  'typescript-eslint': { distinct: [3, 7], shared: [1, 1] }
+  umami: { shared: [1, 3], distinct: [3, 5] },
+  pixijs: { shared: [2, 4], distinct: [2, 4] },
+  'typescript-eslint': { shared: [1, 1], distinct: [3, 7] }
 }
 const args = process.argv.slice(2)
 const seedAt = args.indexOf('--seed')
