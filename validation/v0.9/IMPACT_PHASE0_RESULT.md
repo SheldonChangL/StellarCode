@@ -70,3 +70,35 @@ Phase 0 can be rerun on the same frozen pilot tasks after such a change; the con
 - 12 tasks, three TypeScript repositories.
 - The key counts direct references only; a reviewer might also call transitive users "affected".
 - Shared-name and distinct-name tasks are too few per repository to compare.
+
+## Rerun after the impact change (amendment 3)
+
+Runtime `feat/v0.9-symbol-impact` at `69627db`, indexes rebuilt by it; target `path#Symbol`; the same frozen pilot tasks and scorer (`91c23d4`, `PHASE0_TARGET=symbol`).
+
+| Task | Stratum | Kind | Key files | Recall, depth 1 | Precision, depth 1 (files returned) | Recall, depth 3 |
+|---|---|---|---|---|---|---|
+| pixijs-shared-01 | shared | method | 10 | 70% | 58% (12) | 70% |
+| pixijs-shared-02 | shared | method | 9 | 89% | 20% (40) | 89% |
+| pixijs-distinct-01 | distinct | class | 9 | 100% | 100% (9) | 100% |
+| pixijs-distinct-02 | distinct | method | 10 | 100% | 100% (10) | 100% |
+| typescript-eslint-shared-01 | shared | class | 6 | 83% | 83% (6) | 100% |
+| typescript-eslint-distinct-01 | distinct | function | 6 | 100% | 100% (6) | 100% |
+| typescript-eslint-distinct-02 | distinct | function | 6 | 83% | 100% (5) | 83% |
+| typescript-eslint-distinct-03 | distinct | type | 7 | 29% | 100% (2) | 29% |
+| umami-shared-01 | shared | function | 17 | 100% | 100% (17) | 100% |
+| umami-distinct-01 | distinct | function | 10 | 100% | 100% (10) | 100% |
+| umami-distinct-02 | distinct | type | 7 | 100% | 100% (7) | 100% |
+| umami-distinct-03 | distinct | function | 13 | 92% | 100% (12) | 100% |
+
+| | Before | After |
+|---|---|---|
+| Median recall, depth 1 (the gate, ≥ 80%) | 39% | **96%** |
+| Median precision, depth 1 | 17% | 100% |
+| Median recall, depth 3 | 67% | 100% |
+
+**Gate met.** By the plan, phase 1 may run. This is weak evidence: the change was built while looking at these 12 tasks.
+
+What is left:
+
+- **Methods called on receivers of unknown type** (pixijs-shared-01 and -02) are found only by name. Every file that calls a member of that name is listed, so recall is 70% and 89% but precision 58% and 20%. Those files are marked `confidence: "name"`.
+- **Members of a namespace re-export** (`TSESLint.RuleListener`, where `TSESLint` is `export * as TSESLint from './ts-eslint'`) are not linked, so typescript-eslint-distinct-03 stays at 29%. Following them would need a change to the semantic resolver.
