@@ -11,6 +11,12 @@ async function git(root, args) {
   }
 }
 
+// Tracked files matching a pathspec (repository-relative, `/` separators). Empty outside git.
+export async function gitTrackedFiles(root, pathspec) {
+  const out = await git(root, ['ls-files', '-z', '--', pathspec])
+  return out ? out.split('\0').filter(Boolean) : []
+}
+
 export async function gitHead(root) {
   return await git(root, ['rev-parse', 'HEAD']) || null
 }

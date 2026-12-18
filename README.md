@@ -162,7 +162,7 @@ Every command below is from `stellar help`. Query commands accept `--project NAM
 | `stellar file <relative-path> [project-path]` | One file's symbols and relations |
 | `stellar symbol <query> [project-path]` | Find symbols by name |
 | `stellar related <path-or-symbol> [project-path]` | Direct neighbours of a file or symbol |
-| `stellar impact <path-or-symbol> [project-path] [--depth N]` | What depends on a file or symbol, transitively |
+| `stellar impact <path\|path#Symbol\|Symbol> [project-path] [--depth N]` | Files that use a symbol (or any symbol of a file): all direct users, then their importers |
 | `stellar context <task> [project-path] [--compact] [--with-source] [--max-files N] [--max-lines N] [--max-bytes N]` | Task-shaped context: targets, related evidence and source excerpts |
 | `stellar source <relative-path> [project-path] [--lines START:END]` | Print source lines from the working tree |
 | `stellar architecture [project-path]` | Module-level overview of a project |

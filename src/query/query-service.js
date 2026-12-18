@@ -260,39 +260,151 @@ export async function dependencyNeighbors(projectPath, files, options = {}) {
   }, options)
 }
 
+// Edges that mean "this file uses that symbol": import bindings (`references`) and the
+// semantic relations, which already follow re-export files to the declaring symbol.
+const SYMBOL_USE_EDGES = ['references', 'CALLS', 'CONSUMES', 'REGISTERS', 'IMPLEMENTS']
+const MEMBER_SCAN_EXTENSIONS = /\.(?:[mc]?[jt]sx?)$/
+
+// `path#Name` names one symbol of one file. A bare name that several files declare picks
+// the exported declaration with the most users and lists the others as alternatives.
+function resolveImpactTarget(db, target) {
+  const value = String(target ?? '').trim().replaceAll('\\', '/')
+  const hash = value.lastIndexOf('#')
+  if (hash > 0) {
+    const file = db.prepare('SELECT file_id,path FROM files WHERE path=?').get(value.slice(0, hash))
+    if (!file) return null
+    const name = value.slice(hash + 1)
+    const symbols = db.prepare(`SELECT * FROM symbols WHERE file_id=? AND (qualified_name=? OR name=?)
+      ORDER BY (qualified_name=?) DESC, exported DESC, start_line`).all(file.file_id, name, name, name)
+    return symbols.length ? { file, symbols: sameDeclaration(symbols), alternatives: [] } : { file, symbols: [], alternatives: [] }
+  }
+  const file = db.prepare('SELECT file_id,path FROM files WHERE path=? OR name=? LIMIT 1').get(value, path.basename(value))
+  if (file) return { file, symbols: [], alternatives: [] }
+  const candidates = db.prepare(`SELECT s.*, f.path FROM symbols s JOIN files f ON f.file_id=s.file_id
+    WHERE s.qualified_name=? OR s.name=?`).all(value, value)
+  if (!candidates.length) return null
+  const uses = db.prepare(`SELECT COUNT(DISTINCT source_file_id) c FROM edges WHERE target_id=? AND edge_type IN (${SYMBOL_USE_EDGES.map(() => '?').join(',')})`)
+  const groups = new Map()
+  for (const c of candidates) {
+    const key = `${c.path}#${c.qualified_name}`
+    const group = groups.get(key) ?? { path: c.path, qualifiedName: c.qualified_name, kind: c.kind, exported: false, users: 0, rows: [] }
+    group.rows.push(c); group.exported ||= Boolean(c.exported); group.users += uses.get(c.symbol_id, ...SYMBOL_USE_EDGES).c
+    groups.set(key, group)
+  }
+  const ranked = [...groups.values()].sort((a, b) => Number(b.qualifiedName === value) - Number(a.qualifiedName === value)
+    || Number(b.exported) - Number(a.exported) || b.users - a.users || a.path.localeCompare(b.path))
+  const chosen = ranked[0]
+  return {
+    file: db.prepare('SELECT file_id,path FROM files WHERE path=?').get(chosen.path),
+    symbols: chosen.rows,
+    alternatives: ranked.slice(1, 11).map(g => ({ target: `${g.path}#${g.qualifiedName}`, kind: g.kind, users: g.users }))
+  }
+}
+
+// A class and an interface merged under one name are one declaration to a reader.
+function sameDeclaration(symbols) {
+  const first = symbols[0]
+  return symbols.filter(s => s.qualified_name === first.qualified_name)
+}
+
+function edgeSourcePath(db, edge) {
+  if (edge.source_file_id) {
+    const row = db.prepare('SELECT path FROM files WHERE file_id=?').get(edge.source_file_id)
+    if (row) return row.path
+  }
+  try { return JSON.parse(edge.metadata_json ?? '{}').path ?? null } catch { return null }
+}
+
+// Files that use any of the given symbols, with the relations that link them.
+function symbolUsers(db, symbolIds) {
+  const users = new Map()
+  const edges = db.prepare(`SELECT source_id,source_file_id,edge_type,metadata_json FROM edges
+    WHERE target_id=? AND edge_type IN (${SYMBOL_USE_EDGES.map(() => '?').join(',')})`)
+  for (const id of symbolIds) for (const edge of edges.all(id, ...SYMBOL_USE_EDGES)) {
+    const file = edgeSourcePath(db, edge)
+    if (!file) continue
+    const entry = users.get(file) ?? new Set()
+    entry.add(edge.edge_type)
+    users.set(file, entry)
+  }
+  return users
+}
+
 export async function impact(projectPath, target, options = {}) {
-  const maxDepth = Math.min(Number(options.depth ?? 3), 6)
-  const limit = Math.min(Number(options.limit ?? 50), 200)
-  return withFreshProjectDb(projectPath, async ({ db }) => {
-    const start = await resolveFileId(db, target)
-    if (!start) return null
-    const visited = new Set([start.file_id])
-    let frontier = [{ id: start.file_id, path: start.path, depth: 0 }]
-    const nodes = []
-    const edges = []
-    for (let depth = 1; depth <= maxDepth && frontier.length && nodes.length < limit; depth++) {
+  const maxDepth = Math.min(Math.max(Number(options.depth ?? 3), 1), 6)
+  const limit = Math.min(Math.max(Number(options.limit ?? 50), 1), 500)
+  return withFreshProjectDb(projectPath, async ({ db, root }) => {
+    const resolved = resolveImpactTarget(db, target)
+    if (!resolved) return null
+    const fileRows = new Map(db.prepare('SELECT file_id,path,is_test,importance FROM files').all().map(f => [f.path, f]))
+    const start = resolved.file
+    const symbol = resolved.symbols[0] ?? null
+    const direct = new Map()
+    const addDirect = (file, via) => {
+      if (file === start.path || !fileRows.has(file)) return
+      const entry = direct.get(file) ?? new Set()
+      for (const v of via) entry.add(v)
+      direct.set(file, entry)
+    }
+
+    if (symbol) {
+      for (const [file, via] of symbolUsers(db, resolved.symbols.map(s => s.symbol_id))) addDirect(file, via)
+      // A method called on a receiver whose type is unknown leaves no edge. Files that call a
+      // member of that name are listed too, marked, so they can be checked.
+      if (symbol.kind === 'method' && /^[A-Za-z_$][\w$]*$/.test(symbol.name)) {
+        const call = new RegExp(`(?:\\.|\\?\\.)${symbol.name}\\s*(?:<[^>()]*>)?\\(`)
+        for (const [file] of fileRows) {
+          if (direct.has(file) || file === start.path || !MEMBER_SCAN_EXTENSIONS.test(file)) continue
+          let text
+          try { text = await fs.readFile(path.join(root, file), 'utf8') } catch { continue }
+          if (call.test(text)) addDirect(file, ['member-name'])
+        }
+      }
+    } else {
+      // A whole file: its importers, plus users of its symbols reached through re-export files.
+      for (const row of db.prepare(`SELECT f.path FROM edges e JOIN files f ON f.file_id=e.source_id
+        WHERE e.target_id=? AND e.edge_type IN ('imports','tests')`).all(start.file_id)) addDirect(row.path, ['imports'])
+      const ids = db.prepare('SELECT symbol_id FROM symbols WHERE file_id=?').all(start.file_id).map(r => r.symbol_id)
+      for (const [file, via] of symbolUsers(db, ids)) addDirect(file, via)
+    }
+
+    const node = (file, depth, via) => {
+      const row = fileRows.get(file)
+      return { path: file, depth, isTest: Boolean(row?.is_test), importance: row?.importance ?? 0, via: [...via].sort(), confidence: via.size === 1 && via.has('member-name') ? 'name' : 'graph' }
+    }
+    // Direct users are never cut off: an impact list that drops some is not a list.
+    const nodes = [...direct].map(([file, via]) => node(file, 1, via))
+      .sort((a, b) => Number(a.confidence === 'name') - Number(b.confidence === 'name') || b.importance - a.importance || a.path.localeCompare(b.path))
+    const edges = nodes.map(n => ({ source: n.path, target: start.path, type: n.via.join('+'), depth: 1 }))
+    const visited = new Set([start.path, ...direct.keys()])
+    let frontier = nodes.filter(n => n.confidence === 'graph').map(n => n.path)
+    let truncated = false
+    const importers = db.prepare(`SELECT e.edge_type, f.path FROM edges e JOIN files f ON f.file_id=e.source_id JOIN files t ON t.file_id=e.target_id
+      WHERE t.path=? AND e.edge_type IN ('imports','tests') ORDER BY f.importance DESC`)
+    for (let depth = 2; depth <= maxDepth && frontier.length; depth++) {
       const next = []
       for (const current of frontier) {
-        const rows = db.prepare(`SELECT e.edge_type, f.file_id, f.path, f.is_test, f.importance
-          FROM edges e JOIN files f ON f.file_id=e.source_id
-          WHERE e.target_id=? AND e.edge_type IN ('imports','tests') ORDER BY f.importance DESC`).all(current.id)
-        for (const row of rows) {
-          edges.push({ source: row.path, target: current.path, type: row.edge_type, depth })
-          if (!visited.has(row.file_id) && nodes.length < limit) {
-            visited.add(row.file_id)
-            const node = { path: row.path, depth, isTest: Boolean(row.is_test), importance: row.importance }
-            nodes.push(node)
-            next.push({ id: row.file_id, path: row.path, depth })
-          }
+        for (const row of importers.all(current)) {
+          if (visited.has(row.path)) continue
+          if (nodes.length - direct.size >= limit) { truncated = true; break }
+          visited.add(row.path)
+          nodes.push(node(row.path, depth, new Set([row.edge_type])))
+          edges.push({ source: row.path, target: current, type: row.edge_type, depth })
+          next.push(row.path)
         }
       }
       frontier = next
     }
     return {
       target: start.path,
-      direct: nodes.filter(n => n.depth === 1).length,
+      symbol: symbol ? { name: symbol.qualified_name, kind: symbol.kind, lines: [symbol.start_line, symbol.end_line] } : null,
+      mode: symbol ? 'symbol' : 'file',
+      alternatives: resolved.alternatives,
+      direct: nodes.filter(n => n.depth === 1 && !n.isTest).length,
+      directByNameOnly: nodes.filter(n => n.depth === 1 && n.confidence === 'name').length,
       indirect: nodes.filter(n => n.depth > 1 && !n.isTest).length,
       tests: nodes.filter(n => n.isTest).length,
+      truncated,
       nodes,
       edges
     }

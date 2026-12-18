@@ -43,7 +43,7 @@ const USAGE = `  stellar init [path] [--dry-run] [--install-agent-rule] [--insta
   stellar file <relative-path> [project-path] [--project NAME_OR_ID] [--json]
   stellar symbol <query> [project-path] [--project NAME_OR_ID] [--json]
   stellar related <path-or-symbol> [project-path] [--project NAME_OR_ID] [--json]
-  stellar impact <path-or-symbol> [project-path] [--project NAME_OR_ID] [--depth N] [--json]
+  stellar impact <path|path#Symbol|Symbol> [project-path] [--project NAME_OR_ID] [--depth N] [--json]   # users of a symbol, or of every symbol in a file
   stellar context <task> [project-path] [--compact] [--with-source] [--max-files N] [--max-lines N] [--max-bytes N] [--project NAME_OR_ID] [--json]
   stellar preflight <task> [project-path] [--claude] [--guidance full|brief] [--gate strict|any] [--json]   # the context a first turn would ask for
   stellar preflight --hook [--guidance full|brief] [--gate strict|any] [--session-hints off|on]    # Claude Code UserPromptSubmit hook (JSON on stdin); hints are off by default
