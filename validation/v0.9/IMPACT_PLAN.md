@@ -171,6 +171,17 @@ Shared-name results rest mostly on pixijs and stay descriptive.
 - **Phase 0 target.** The gate runs `stellar impact` on the symbol's defining file. `stellar impact` turns a symbol name into the first file that declares that name, so a name that several files declare would test that lookup rather than the graph. The name as target is reported beside it.
 - **Phase 0 scorer.** `impact-phase0.mjs` reads pilot tasks only. Next to the gate it reports depth 3, whether the 50-file limit was reached, and the recall of the index's own symbol `references` edges, which `stellar impact` does not follow.
 
+## Amendment 3: phase 0 rerun after the impact change (before it was run)
+
+Phase 0 missed its gate (`IMPACT_PHASE0_RESULT.md`), and `stellar impact` was changed in response (`feat/v0.9-symbol-impact`, `69627db`): it lists the users of a symbol from import references and semantic edges, resolves workspace package imports, never cuts off direct users, and marks method calls matched only by name. The change was developed against the 12 pilot tasks only, as this plan allows; the 24 confirmatory tasks were not run by any tool.
+
+The rerun keeps the frozen pilot tasks, the key and the gate (median recall at depth 1 ≥ 80%). Two things change, both fixed now:
+
+- **Target.** `path#Symbol`, the defining file and the symbol's qualified name. The command now accepts it, and it names the symbol without the name lookup that amendment 2 avoided.
+- **Runtime.** `69627db`, given to the scorer as `STELLAR_BIN`, with indexes rebuilt by it (indexer version 9).
+
+Because the pilot tasks shaped the change, a met gate on them is weak evidence. Phase 1 still runs only if it is met, and its result is only a pilot; the claim rests on phase 2's unseen tasks.
+
 ## Limits
 
 - TypeScript only, because the compiler gives an objective key. Other languages need their own.
