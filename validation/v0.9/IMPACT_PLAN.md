@@ -164,6 +164,13 @@ Changes that follow from the counts:
 
 Shared-name results rest mostly on pixijs and stay descriptive.
 
+## Amendment 2: drawing the tasks and scoring phase 0 (before any task prompt was frozen or any `stellar impact` was run)
+
+- **Draw.** `impact-draw.mjs` (seed `stellarcode-v0.9-impact`) drew the 36 symbols. Its first run stopped before writing anything: drawing the distinct stratum first took a file that umami's only fourth shared-name candidate lives in. The shared stratum is now drawn first (`d68ecd9`). The selection, with the answer keys, is kept outside this repository.
+- **Seen.** The draw printed every task's symbol, defining file and number of affected files, confirmatory tasks included. Nothing has been run on any task.
+- **Phase 0 target.** The gate runs `stellar impact` on the symbol's defining file. `stellar impact` turns a symbol name into the first file that declares that name, so a name that several files declare would test that lookup rather than the graph. The name as target is reported beside it.
+- **Phase 0 scorer.** `impact-phase0.mjs` reads pilot tasks only. Next to the gate it reports depth 3, whether the 50-file limit was reached, and the recall of the index's own symbol `references` edges, which `stellar impact` does not follow.
+
 ## Limits
 
 - TypeScript only, because the compiler gives an objective key. Other languages need their own.
