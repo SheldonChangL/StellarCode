@@ -56,7 +56,7 @@ const USAGE = `  stellar init [path] [--dry-run] [--install-agent-rule] [--insta
   stellar agent-rule
   stellar benchmark init [project-path] [--force]
   stellar benchmark doctor [--agent claude|codex|all] [--json]
-  stellar benchmark run [project-path] --agent claude|codex [--mode both|delivery|baseline,stellar,stellar-lexical,pull,prefetch,prefetch-contract] [--task-ids ID,...] [--model MODEL] [--repeat N] [--limit N] [--tasks FILE] [--out DIR] [--keep-worktree-on-failure] [--follow-up] [--seed SEED] [--exploratory] [--json]   # --repeat defaults to 3; fewer needs --exploratory and cannot pass acceptance
+  stellar benchmark run [project-path] --agent claude|codex [--mode both|delivery|baseline,stellar,stellar-lexical,pull,prefetch,prefetch-contract] [--task-ids ID,...] [--model MODEL] [--repeat N] [--limit N] [--tasks FILE] [--out DIR] [--keep-worktree-on-failure] [--follow-up] [--seed SEED] [--prompt-style default|list-users] [--exploratory] [--json]   # --repeat defaults to 3; fewer needs --exploratory and cannot pass acceptance
   stellar benchmark report <baseline.jsonl> <stellar.jsonl> [--html FILE] [--json-out FILE]
   stellar benchmark compare [NAME=]<report.json>... [--html FILE] [--json-out FILE]
   stellar benchmark delivery-report [NAME=]<run-dir>... [--json-out FILE]
@@ -303,7 +303,7 @@ async function main() {
       const root=await queryRoot(args,pos[1]??process.cwd())
       const result=await runBenchmark({
         projectRoot:root,agent,repository:flagValue(args,'--repository',undefined),mode:flagValue(args,'--mode','both'),taskIds:(flagValue(args,'--task-ids','')||'').split(',').map(v=>v.trim()).filter(Boolean),model:flagValue(args,'--model',undefined),repeat,limit:Number(flagValue(args,'--limit',0)),
-        keepWorktreeOnFailure:hasFlag(args,'--keep-worktree-on-failure'),followUp:hasFlag(args,'--follow-up'),seed:flagValue(args,'--seed',null),tasksFile:flagValue(args,'--tasks',undefined),outDir:flagValue(args,'--out',undefined),
+        keepWorktreeOnFailure:hasFlag(args,'--keep-worktree-on-failure'),followUp:hasFlag(args,'--follow-up'),seed:flagValue(args,'--seed',null),promptStyle:flagValue(args,'--prompt-style','default'),tasksFile:flagValue(args,'--tasks',undefined),outDir:flagValue(args,'--out',undefined),
         onProgress:hasFlag(args,'--json')?undefined:e=>{if(e.phase==='start')console.error(`[${e.completed+1}/${e.total}] ${e.mode} ${e.task}`)}
       })
       if(result.files.baseline&&result.files.stellar) {
