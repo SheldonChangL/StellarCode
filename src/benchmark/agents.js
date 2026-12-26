@@ -203,7 +203,8 @@ export function stellarContextArgs(prompt) { return ['context', String(prompt), 
 // The prompt is built from the task prompt and, for prefetch modes, the StellarCode
 // envelope only. Benchmark metadata (category, expected files, match mode) is never an
 // input here: callers pass { prompt } alone.
-export function benchmarkPrompt(task, mode, { envelope = null } = {}) {
+export function benchmarkPrompt(task, mode, { envelope = null, promptStyle = 'default' } = {}) {
+  if (promptStyle === 'list-users') return listUsersPrompt(task, mode)
   const common = `You are running a repository-navigation benchmark. Work only inside the current repository. Do not modify files.
 
 Task: ${task.prompt}
@@ -235,6 +236,27 @@ ${AGENT_RULE}`
 Benchmark condition: STELLAR. Your first action must be exactly one command: stellar context ${JSON.stringify(task.prompt)} ${STELLAR_CONTEXT_FLAGS.join(' ')}. ${STELLAR_GUIDANCE}`
 }
 
+// list-users: name every file that uses something, opened or not. The default prompt accepts
+// only files the agent read, which would penalize a complete list confirmed by a search.
+// All conditions get the same text; a tool condition only adds a note that its tool exists.
+export const PROMPT_STYLES = ['default', 'list-users']
+export const LIST_USERS_TOOL_NOTES = {
+  baseline: '',
+  impact: `
+
+One more command is available through Bash: stellar impact. It reads a prebuilt index of this repository and lists the files that use a symbol. Usage: stellar impact "<path>#<Symbol>" --depth 1, where <path> is the file that defines the symbol and a method is written <Class>.<method>. Each result has a path, isTest, and confidence: "graph" means a resolved reference, "name" means only a call to a member with the same name was found.`
+}
+function listUsersPrompt(task, mode) {
+  if (!Object.hasOwn(LIST_USERS_TOOL_NOTES, mode)) throw new Error(`Prompt style list-users does not support the condition ${mode}`)
+  return `You are running a repository-navigation benchmark. Work only inside the current repository. Do not modify files.
+
+Task: ${task.prompt}
+
+Return a concise final JSON object with exactly these fields: {"summary":"...","files":["repo/relative/path"],"symbols":["name"]}. The files field must list every production source file that directly uses what the task describes, whether or not you opened the file. Leave out files that do not use it, the file that defines it, and tests, documentation, examples and generated files.
+
+Use your normal repository exploration tools (search, grep, file reads, directory inspection) as needed.${LIST_USERS_TOOL_NOTES[mode]}`
+}
+
 // Every run starts its prompt with a line of its own. Without it, a repeated run of the same
 // task inside the provider's prompt-cache lifetime reads the earlier run's prompt from cache
 // instead of writing it, and a condition with a long identical prompt looks cheaper than it
@@ -250,11 +272,11 @@ Answer with the same final JSON object as before: {"summary":"...","files":["rep
 }
 
 // followUp: continue the session `resume` with a follow-up message instead of starting one.
-export async function runAgent({ agent, task, mode, cwd, env, model, maxTurns, onEvent, diagnosticDir, diagnostic = {}, envelope = null, settingsFile = null, resume = null, followUp = null, timeoutMs = null, killGraceMs = DEFAULT_KILL_GRACE_MS }) {
+export async function runAgent({ agent, task, mode, cwd, env, model, maxTurns, onEvent, diagnosticDir, diagnostic = {}, envelope = null, promptStyle = 'default', settingsFile = null, resume = null, followUp = null, timeoutMs = null, killGraceMs = DEFAULT_KILL_GRACE_MS }) {
   timeoutMs = positiveMs(timeoutMs ?? env?.STELLAR_BENCH_AGENT_TIMEOUT_MS, DEFAULT_AGENT_TIMEOUT_MS)
   const runId = randomUUID()
   if (followUp != null && (agent !== 'claude' || !resume)) throw new Error('A follow-up turn needs --agent claude and the session to resume')
-  const prompt = followUp != null ? followUpPrompt(followUp) : isolatedPrompt(benchmarkPrompt({ prompt: task.prompt }, mode, { envelope }), runId)
+  const prompt = followUp != null ? followUpPrompt(followUp) : isolatedPrompt(benchmarkPrompt({ prompt: task.prompt }, mode, { envelope, promptStyle }), runId)
   const bin = agentBinary(agent, env)
   let args
   if (agent === 'codex') {

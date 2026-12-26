@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { prepareBenchmarkSnapshot } from './snapshot.js'
-import { runAgent, commandVersion, envPath } from './agents.js'
+import { runAgent, commandVersion, envPath, PROMPT_STYLES, LIST_USERS_TOOL_NOTES } from './agents.js'
 import { loadBenchmarkTasks, benchmarkConfigPath } from './tasks.js'
 import { StellarError } from '../core/errors.js'
 import { stripAgentRule } from '../core/agent-rule.js'
@@ -143,7 +143,8 @@ export async function benchmarkDoctor({agents=['claude','codex'],env=process.env
 
 // `stellar-lexical` is the v0.6 comparison condition: the same runtime, index and prompt
 // as `stellar`, with the semantic slice switched off inside the stellar shim.
-export const BENCHMARK_CONDITIONS = ['baseline', 'stellar', 'stellar-lexical', ...DELIVERY_MODES, ...HOOK_MODES.keys()]
+// `impact` offers `stellar impact` without requiring it; it exists only with --prompt-style list-users.
+export const BENCHMARK_CONDITIONS = ['baseline', 'stellar', 'stellar-lexical', 'impact', ...DELIVERY_MODES, ...HOOK_MODES.keys()]
 
 // --mode both | delivery | a condition | a comma-separated list of conditions.
 export function parseBenchmarkModes(mode) {
@@ -163,7 +164,7 @@ export function conditionOrder(modes, mode, taskIndex, repetition, { seed = null
   return latinSquareOrder(modes, repetition)
 }
 
-export async function runBenchmark({projectRoot,tasksFile,agent='codex',mode='both',model,limit,repeat=1,outDir,stellarBin,env=process.env,onProgress,keepWorktreeOnFailure=false,repository,taskIds,followUp=false,seed=null}) {
+export async function runBenchmark({projectRoot,tasksFile,agent='codex',mode='both',model,limit,repeat=1,outDir,stellarBin,env=process.env,onProgress,keepWorktreeOnFailure=false,repository,taskIds,followUp=false,seed=null,promptStyle='default'}) {
   // Recorded in the manifest and every row; pass it back (--seed) to replay the schedule.
   const orderSeed=seed!=null&&String(seed).trim()!==''?String(seed).trim():newOrderSeed()
   const configFile=tasksFile ?? await benchmarkConfigPath(projectRoot)
@@ -179,6 +180,9 @@ export async function runBenchmark({projectRoot,tasksFile,agent='codex',mode='bo
   if(followUp&&agent!=='claude')throw new StellarError('--follow-up needs --agent claude: the second turn resumes a Claude Code session','USAGE',2)
   if(followUp){const missing=tasks.filter(task=>!task.followUp).map(task=>task.id);if(missing.length)throw new StellarError(`--follow-up needs a followUp for every task; missing: ${missing.join(', ')}`,'USAGE',2)}
   if(!modes.length||!modes.every(v=>BENCHMARK_CONDITIONS.includes(v))||new Set(modes).size!==modes.length)throw new StellarError(`--mode must be both, delivery, or a list of ${BENCHMARK_CONDITIONS.join('|')}`,'USAGE',2)
+  if(!PROMPT_STYLES.includes(promptStyle))throw new StellarError(`--prompt-style must be ${PROMPT_STYLES.join('|')}`,'USAGE',2)
+  if(promptStyle==='list-users'&&(followUp||!modes.every(v=>Object.hasOwn(LIST_USERS_TOOL_NOTES,v))))throw new StellarError(`--prompt-style list-users supports only ${Object.keys(LIST_USERS_TOOL_NOTES).join(', ')}, without --follow-up`,'USAGE',2)
+  if(promptStyle!=='list-users'&&modes.includes('impact'))throw new StellarError('--mode impact needs --prompt-style list-users','USAGE',2)
   const agentInfo=(await benchmarkDoctor({agents:[agent],env}))[0]
   if(!agentInfo.available)throw new StellarError(`${agent} CLI is unavailable: ${agentInfo.error??agentInfo.version??'not found'}`,'BENCHMARK_AGENT_UNAVAILABLE',2)
   if(agentInfo.compatible===false)throw new StellarError(`${agent} CLI is missing benchmark-required flags: ${agentInfo.missingFlags.join(', ')}. Upgrade the CLI or use a compatible version.`,'BENCHMARK_AGENT_INCOMPATIBLE',2)
@@ -270,7 +274,7 @@ export async function runBenchmark({projectRoot,tasksFile,agent='codex',mode='bo
             settingsFile=await writeHookSettings(diagnosticDir,task.prompt,shimCall(stellarExecutable,stellarBin,condition,['preflight','--hook',...guidanceArgs],childEnv))
           }
           onProgress?.({phase:'start',task:task.id,mode:condition,repetition:r,completed,total})
-          const result=await runAgent({agent,task:{prompt:task.prompt},mode:condition,cwd:worktree,env:childEnv,model,maxTurns:task.maxTurns,diagnosticDir,envelope:PREFETCH_MODES.has(condition)?prefetch?.envelope.text??null:null,settingsFile,diagnostic:{mode:condition,taskId:task.id,agentVersion:agentInfo.version,stellarExecutable,projectRoot,worktreeRoot:worktree,...preflight,snapshot}})
+          const result=await runAgent({agent,task:{prompt:task.prompt},mode:condition,cwd:worktree,env:childEnv,model,maxTurns:task.maxTurns,diagnosticDir,envelope:PREFETCH_MODES.has(condition)?prefetch?.envelope.text??null:null,promptStyle,settingsFile,diagnostic:{mode:condition,taskId:task.id,agentVersion:agentInfo.version,stellarExecutable,projectRoot,worktreeRoot:worktree,...preflight,snapshot}})
           // The hook result is known only from the agent's transcript. Its precomputed source
           // counts as read only when the hook actually attached it, and only for the files
           // the attachment names; a failed or timed-out hook delivered nothing.
@@ -343,7 +347,7 @@ export async function runBenchmark({projectRoot,tasksFile,agent='codex',mode='bo
     }
   }
   await assertRuntimeUnchanged()
-  const manifest={schemaVersion:3,followUp:Boolean(followUp),followUpFiles:portablePathMap(followUpFiles,destination),createdAt:new Date().toISOString(),startedAt,completedAt:new Date().toISOString(),repository:repository??path.basename(projectRoot),repositoryIdentity:await repositoryIdentity(projectRoot),agent,agentVersion:agentInfo.version,model:model??null,projectRoot:portablePath(projectRoot,destination),projectCommit:commit,projectDirtyCount:dirty,tasksFile:portablePath(configFile,destination),taskHash,taskCount:tasks.length,repeat,modes,files:portablePathMap(files,destination),orderSeed,orderDesign:'seeded per-task shuffle, Latin square across repetitions',
+  const manifest={schemaVersion:3,followUp:Boolean(followUp),followUpFiles:portablePathMap(followUpFiles,destination),createdAt:new Date().toISOString(),startedAt,completedAt:new Date().toISOString(),repository:repository??path.basename(projectRoot),repositoryIdentity:await repositoryIdentity(projectRoot),agent,agentVersion:agentInfo.version,model:model??null,projectRoot:portablePath(projectRoot,destination),projectCommit:commit,projectDirtyCount:dirty,tasksFile:portablePath(configFile,destination),taskHash,taskCount:tasks.length,repeat,modes,promptStyle,files:portablePathMap(files,destination),orderSeed,orderDesign:'seeded per-task shuffle, Latin square across repetitions',
     runtime:{...runtime,changedDuringCampaign:false},environment:{os:`${os.type()} ${os.release()} ${os.arch()}`,platform:process.platform,node:process.version},isolation:{freshAgentSession:true,detachedWorktree:true,stellarRulesRemovedFromWorktree:true,stellarContractInjectedViaPrompt:true,stableProjectIdentity:true,readOnlyIndexSnapshot:true,userMcpConfigIgnored:true,stellarIndexPreparedBeforeTimedRun:true,sourceGroundingRequired:true,rawAgentTelemetryPersisted:true}}
   await fs.writeFile(path.join(destination,'manifest.json'),JSON.stringify(manifest,null,2)+'\n')
   return {outDir:destination,files,followUpFiles,manifest}
